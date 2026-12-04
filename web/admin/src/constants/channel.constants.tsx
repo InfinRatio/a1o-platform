@@ -7,7 +7,7 @@
 // (OpenRouter, Vercel)
 // or dedicated credential fields (Azure, AWS, VertexAI) get no free-form URL
 // to misfill.
-export const BASE_URL_INPUT_KINDS = new Set([1, 14, 24, 52, 53]);
+export const BASE_URL_INPUT_KINDS = new Set([1, 14, 24, 52, 53, 58, 59, 60, 61, 62]);
 
 // Filling rule, identical to the Anthropic kind: leave the Base URL empty to
 // hit the official endpoint, or paste the vendor's documented address as-is.
@@ -77,6 +77,11 @@ export const CHANNEL_OPTIONS = [
   },
   { key: 37, text: 'Cloudflare', value: 37, color: 'orange' },
   { key: 42, text: 'Google Vertex', value: 42, color: 'blue' },
+  { key: 58, text: 'Google Gemini Audio', value: 58, color: 'blue' },
+  { key: 59, text: 'Alibaba DashScope Audio', value: 59, color: 'orange' },
+  { key: 60, text: 'Volcengine Doubao Audio', value: 60, color: 'blue' },
+  { key: 61, text: 'MiniMax Audio / Video', value: 61, color: 'purple' },
+  { key: 62, text: 'ElevenLabs Audio', value: 62, color: 'black' },
   { key: 56, text: 'Volcengine Ark · Seedream / Seedance', value: 56, color: 'blue' },
   { key: 46, text: 'Replicate', value: 46, color: 'blue' },
   {

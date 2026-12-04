@@ -23,6 +23,16 @@ func BaseURL(kind int) string {
 		return "https://ark.cn-beijing.volces.com/api/v3"
 	case Vercel:
 		return "https://ai-gateway.vercel.sh/v1"
+	case GoogleAudio:
+		return "https://generativelanguage.googleapis.com"
+	case DashScopeAudio:
+		return "https://dashscope.aliyuncs.com"
+	case DoubaoAudio:
+		return "https://openspeech.bytedance.com"
+	case MiniMaxMedia:
+		return "https://api.minimax.io"
+	case ElevenLabsAudio:
+		return "https://api.elevenlabs.io"
 	case GeminiCLI:
 		return "https://cloudcode-pa.googleapis.com"
 	}

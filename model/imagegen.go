@@ -46,10 +46,10 @@ type ImageGeneration struct {
 	ReferenceAssetId int    `json:"reference_asset_id" gorm:"default:0"`
 	ReferenceFileId  int    `json:"reference_file_id" gorm:"default:0"`
 	VideoDuration    int    `json:"video_duration,omitempty" gorm:"default:0"`
-	ArkTaskID        string `json:"-" gorm:"size:128;default:''"`
-	ArkChannelID     int    `json:"-" gorm:"default:0"`
-	ArkQuota         int64  `json:"-" gorm:"default:0"`
-	ArkNextPoll      int64  `json:"-" gorm:"default:0"`
+	MediaTaskID      string `json:"-" gorm:"column:ark_task_id;size:128;default:''"`
+	MediaChannelID   int    `json:"-" gorm:"column:ark_channel_id;default:0"`
+	MediaQuota       int64  `json:"-" gorm:"column:ark_quota;default:0"`
+	MediaNextPoll    int64  `json:"-" gorm:"column:ark_next_poll;default:0"`
 	LeaseExpiresAt   int64  `json:"-" gorm:"not null;default:0"`
 	Status           string `json:"status" gorm:"type:varchar(24);index"`
 	Error            string `json:"error" gorm:"type:text"`

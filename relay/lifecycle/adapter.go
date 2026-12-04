@@ -13,6 +13,7 @@ import (
 // adapters own their wire conversion, while the shared lifecycle owns channel
 // retry and quota settlement.
 type AdapterResult struct {
+	Response      *http.Response
 	Usage         native.Usage
 	OutputStarted bool
 	Err           *HTTPError
@@ -25,6 +26,15 @@ type AdapterAttempt func(channel Channel, mappedModel string) AdapterResult
 // if it failed before writing to the client. Fixed-quota operations (provider
 // image formats) reserve and settle their exact amount per attempt.
 func ForwardAdapter(ctx context.Context, input Request, attempt AdapterAttempt) *HTTPError {
+	return forwardAdapter(ctx, nil, input, attempt)
+}
+
+// ForwardFixedAdapter settles a converted response through the native fixed-quota path.
+func ForwardFixedAdapter(ctx context.Context, dst http.ResponseWriter, input Request, attempt AdapterAttempt) *HTTPError {
+	return forwardAdapter(ctx, dst, input, attempt)
+}
+
+func forwardAdapter(ctx context.Context, dst http.ResponseWriter, input Request, attempt AdapterAttempt) *HTTPError {
 	if input.Channel.ID == 0 {
 		return &HTTPError{Status: http.StatusBadRequest, Message: "channel was not selected"}
 	}
@@ -71,6 +81,11 @@ func ForwardAdapter(ctx context.Context, input Request, attempt AdapterAttempt) 
 				}
 			}
 			return result.Err
+		}
+		if dst != nil && result.Response != nil {
+			httpErr := settleFixedQuota(ctx, settlementContext, dst, result.Response, input, reservation, channel)
+			notifySettlement(input, reservation)
+			return httpErr
 		}
 		if input.FixedQuota > 0 {
 			reservation.SettleDirect(settlementContext, input.FixedQuota, 0, ctx.Err() != nil)

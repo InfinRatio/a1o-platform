@@ -68,7 +68,7 @@ func catalogCategory(name string) string {
 		name = name[index+1:]
 	}
 	switch {
-	case name == studioVideoModel, arkVideoName(name), catalogHasPrefix(name, "veo-", "sora-", "wan2.1-t2v", "wan2.2-i2v", "kling-", "hunyuanvideo"):
+	case name == studioVideoModel, arkVideoName(name), miniMaxVideoName(name), catalogHasPrefix(name, "veo-", "sora-", "wan2.1-t2v", "wan2.2-i2v", "kling-", "hunyuanvideo"):
 		return "video"
 	case arkImageName(name), isGeminiImageModel(name), catalogHasPrefix(name, "gpt-image-", "dall-e-", "imagen-", "qwen-image", "qwen-mt-image", "wanx-", "stable-diffusion", "flux-", "flux."):
 		return "image"

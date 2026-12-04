@@ -20,6 +20,36 @@ Image workers renew a 90-second lease while executing a job. Expired jobs with a
 
 [Ark image API](https://docs.volcengine.com/docs/ark/image-generation-api?lang=en) · [Ark video tutorial](https://docs.volcengine.com/docs/ark/video-generation-tutorial?lang=zh)
 
+## Audio channels
+
+Add a channel of the appropriate type in the admin console. Enter the provider's API key, add enabled model IDs to the channel's model list, and grant the relevant user groups access. Configure a positive model price under **Settings → Operation Settings → Model Prices**. The channels below use the audio workbench and the user's API key endpoints, `POST /v1/audio/speech` and `POST /v1/audio/transcriptions`. Use the workbench to verify media channels. Bulk chat health checks skip them.
+
+| Channel | Speech synthesis model example | Uploaded recording transcription model example |
+| --- | --- | --- |
+| Google Gemini Audio | `gemini-3.8-flash-tts`, with a voice such as `Kore`. Select WAV when calling the public API explicitly. | A Gemini model with audio input, such as `gemini-3.5-flash`. It can also translate uploaded recordings into English through `POST /v1/audio/translations`. |
+| Alibaba DashScope Audio | `qwen-audio-3.1-tts-flash`, with a voice such as `longanhuan_v3.1`. | `qwen-audio-3.1-asr-flash`. Set the channel Base URL to the workspace origin from the provider console, without `/api/v1` or `/compatible-mode/v1`, if your account uses a dedicated workspace host. |
+| Volcengine Doubao Audio | `seed-tts-2.0` with an enabled Doubao speaker ID. Enter the speaker ID in the workbench's Voice field. | `volc.bigasr.auc_turbo`. Use the current Doubao Speech API key. These model names are the API resource IDs. |
+| MiniMax Audio / Video | `speech-2.8-hd` or `speech-2.8-turbo`. | `asr-1.0`. |
+| ElevenLabs Audio | `eleven_v4`. Enter an ElevenLabs voice ID to override the default voice. | `scribe_v3`. |
+
+For these adapters, the workbench accepts speech input up to 4,096 UTF-8 bytes and recordings up to 16 MiB. Upstream models may impose lower limits. The public transcription and translation endpoints return JSON containing `text` by default, or plain text when requested. Speech output defaults to WAV for Google and MP3 for the other channels. Site quotas use input bytes for synthesis and estimated transcript tokens for transcription and translation, multiplied by model and group prices. The adapters handle completed requests. Microphone and simultaneous interpretation sessions require separate realtime integration.
+
+Sign in to Studio as an enabled user, open **Audio**, select or enter the model ID, and submit a short text or recording. Verify that speech plays and downloads, or that the transcript is visible and downloadable. Check the user balance and the corresponding consumption log.
+
+## MiniMax H3 video
+
+1. Add a **MiniMax Audio / Video** channel with an API key entitled to use `MiniMax-H3`. Add that exact model name and grant the relevant groups access.
+2. Set `MINIMAX_VIDEO_PRICES` to a JSON object with the resolutions you want to offer, then restart the app. Each price is the site's base quota per requested second. A resolution appears in Studio when it has a positive price. The user's group multiplier applies. The sample values are site quota units.
+
+   ```dotenv
+   MINIMAX_VIDEO_PRICES='{"MiniMax-H3:768P":10000,"MiniMax-H3:2K":25000}'
+   ```
+
+3. In **Image generation → Video**, select MiniMax H3 and generate a 4–15 second video. Choose horizontal or vertical output for text-to-video. With a first-frame reference, MiniMax derives the aspect ratio from the image. Studio accepts PNG, JPEG, and WebP reference uploads up to 5 MiB, subject to the provider's dimension requirements.
+4. Verify that it appears in the gallery, downloads as MP4, and deducts the configured amount. Like Seedance, a submitted provider job can resume polling after restart. Keep its original channel credentials until the job settles. Completed MP4s share the existing media volume and 64 MiB limit.
+
+[MiniMax H3 video API](https://platform.minimax.io/docs/api-reference/video-generation-v2-create) · [MiniMax H3 video task status](https://platform.minimax.io/docs/api-reference/video-generation-v2-query)
+
 ## Online quota packages
 
 1. Set `PAYMENT_PUBLIC_URL` to the public HTTPS origin of Studio, without a path, query string, or fragment.

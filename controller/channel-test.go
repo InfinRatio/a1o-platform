@@ -440,6 +440,10 @@ func TestChannel(c *gin.Context) {
 		})
 		return
 	}
+	if channeltype.ProviderAudio(channel.Type) || channel.Type == channeltype.VolcengineArk {
+		c.JSON(http.StatusOK, gin.H{"success": false, "message": "Test this media channel from the Studio audio or image and video workbench."})
+		return
+	}
 	modelName := c.Query("model")
 	testRequest := buildTestRequest(modelName)
 	tik := time.Now()
@@ -485,6 +489,9 @@ func testChannels(ctx context.Context, notify bool, scope string) error {
 	testAllChannelsLock.Unlock()
 	channels, err := model.GetAllChannels(0, 0, scope)
 	if err != nil {
+		testAllChannelsLock.Lock()
+		testAllChannelsRunning = false
+		testAllChannelsLock.Unlock()
 		return err
 	}
 	var disableThreshold = int64(config.ChannelDisableThreshold * 1000)
@@ -501,6 +508,9 @@ func testChannels(ctx context.Context, notify bool, scope string) error {
 	runCtx := context.WithoutCancel(ctx)
 	go func() {
 		for _, channel := range channels {
+			if channeltype.ProviderAudio(channel.Type) || channel.Type == channeltype.VolcengineArk {
+				continue
+			}
 			isChannelEnabled := channel.Status == model.ChannelStatusEnabled
 			tik := time.Now()
 			testRequest := buildTestRequest("")

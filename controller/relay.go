@@ -128,22 +128,26 @@ func writeProviderError(c *gin.Context, result *lifecycle.HTTPError) {
 // including their Azure deployment variants, and rejects provider channels
 // and the retired vendor endpoints, none of which speak the audio wire.
 func RelayAudio(c *gin.Context) {
-	if !openAIWireChannel(c, relaymode.AudioSpeech) {
-		if wireChannelWithoutOperation(c, relaymode.AudioSpeech) {
-			unsupportedOperation(c, "this channel type does not serve the audio operations")
-			return
-		}
-		unsupportedOperation(c, "audio operations require an OpenAI-compatible channel")
-		return
-	}
+	protocol := native.OpenAIAudioTranslations
 	switch {
 	case strings.HasSuffix(c.Request.URL.Path, "/audio/speech"):
-		NativeOpenAIAudioSpeech(c)
+		protocol = native.OpenAIAudioSpeech
 	case strings.HasSuffix(c.Request.URL.Path, "/audio/transcriptions"):
-		NativeOpenAIAudioTranscriptions(c)
-	default:
-		NativeOpenAIAudioTranslations(c)
+		protocol = native.OpenAIAudioTranscriptions
 	}
+	if channeltype.ProviderAudio(c.GetInt(ctxkey.Channel)) {
+		relayProviderAudio(c, protocol)
+		return
+	}
+	if !openAIWireChannel(c, relaymode.AudioSpeech) {
+		unsupportedOperation(c, "audio operations require a compatible channel")
+		return
+	}
+	if protocol == native.OpenAIAudioSpeech {
+		NativeOpenAIAudioSpeech(c)
+		return
+	}
+	nativeOpenAIAudio(c, protocol)
 }
 
 func RelayNotFound(c *gin.Context) {

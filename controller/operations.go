@@ -130,6 +130,7 @@ func NativeOpenAIAudioSpeech(c *gin.Context) {
 	var fields struct {
 		Model string `json:"model"`
 		Input string `json:"input"`
+		Voice string `json:"voice"`
 	}
 	if err := json.Unmarshal(body, &fields); err != nil || fields.Model == "" {
 		writeNativeError(c, native.OpenAIAudioSpeech, http.StatusBadRequest, errors.New("model is required"))
@@ -142,6 +143,14 @@ func NativeOpenAIAudioSpeech(c *gin.Context) {
 	if len(fields.Input) > 4096 {
 		writeNativeError(c, native.OpenAIAudioSpeech, http.StatusBadRequest, errors.New("input is too long (over 4096 characters)"))
 		return
+	}
+	// The Studio form leaves the voice empty to use a channel's default.
+	if fields.Voice == "" && strings.HasPrefix(c.FullPath(), "/api/studio/media/") {
+		var payload map[string]json.RawMessage
+		if err := json.Unmarshal(body, &payload); err == nil {
+			payload["voice"] = json.RawMessage(`"alloy"`)
+			body, _ = json.Marshal(payload)
+		}
 	}
 	metadata := ginmeta.Get(c)
 	mappedModel := mappedModelOf(metadata, fields.Model)

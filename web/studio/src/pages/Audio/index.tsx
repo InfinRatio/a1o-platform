@@ -16,14 +16,14 @@ type Mode = typeof modes[number];
 const maxAudioBytes = 16 * 1024 * 1024;
 const maxSpeechBytes = 4096;
 
-type AudioResult = { mode: Mode; url: string; text?: string };
+type AudioResult = { mode: Mode; url: string; fileName: string; text?: string };
 
 export default function AudioStudio() {
   const { t } = useTranslation();
   const [mode, setMode] = useState<Mode>('speech');
   const [models, setModels] = useState<string[]>([]);
   const [selectedModels, setSelectedModels] = useState<Partial<Record<Mode, string>>>({});
-  const [voice, setVoice] = useState('alloy');
+  const [voice, setVoice] = useState('');
   const [text, setText] = useState('');
   const [file, setFile] = useState<File>();
   const [result, setResult] = useState<AudioResult>();
@@ -31,7 +31,7 @@ export default function AudioStudio() {
   const [running, setRunning] = useState(false);
   const abort = useRef<AbortController | null>(null);
   const speech = mode === 'speech';
-  const suggested = models.filter((name) => speech ? /tts|speech/i.test(name) : /transcrib|whisper/i.test(name));
+  const suggested = models.filter((name) => speech ? /tts|speech|eleven_v/i.test(name) : /transcrib|whisper|asr|scribe/i.test(name));
   const model = selectedModels[mode] ?? suggested[0] ?? '';
 
   useEffect(() => {
@@ -49,7 +49,7 @@ export default function AudioStudio() {
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!model.trim() || abort.current || (speech ? !text.trim() || !voice.trim() : !file)) return;
+    if (!model.trim() || abort.current || (speech ? !text.trim() : !file)) return;
     if (speech && new TextEncoder().encode(text.trim()).length > maxSpeechBytes) {
       setError(t('audio.textLimit'));
       return;
@@ -68,7 +68,7 @@ export default function AudioStudio() {
       let headers: HeadersInit | undefined;
       if (speech) {
         headers = { 'Content-Type': 'application/json' };
-        body = JSON.stringify({ model: model.trim(), voice: voice.trim(), input: text.trim(), response_format: 'mp3' });
+        body = JSON.stringify({ model: model.trim(), voice: voice.trim() || undefined, input: text.trim() });
       } else {
         const form = new FormData();
         form.set('model', model.trim());
@@ -87,13 +87,13 @@ export default function AudioStudio() {
           throw requestError(response.status === 401 ? 502 : response.status, payload?.error?.code);
         }
         if (speech || typeof payload?.text !== 'string') throw new Error(t('audio.invalidResult'));
-        setResult({ mode, text: payload.text, url: URL.createObjectURL(new Blob([payload.text], { type: 'text/plain;charset=utf-8' })) });
+        setResult({ mode, fileName: 'transcript.txt', text: payload.text, url: URL.createObjectURL(new Blob([payload.text], { type: 'text/plain;charset=utf-8' })) });
       } else {
         if (!contentType.startsWith('audio/') && !contentType.startsWith('application/octet-stream')) {
           throw new Error(t('audio.invalidResult'));
         }
         const sound = await response.blob();
-        setResult({ mode, url: URL.createObjectURL(sound) });
+        setResult({ mode, fileName: /wav/i.test(contentType) ? 'speech.wav' : 'speech.mp3', url: URL.createObjectURL(sound) });
       }
     } catch (cause) {
       if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : t('audio.invalidResult'));
@@ -155,7 +155,7 @@ export default function AudioStudio() {
             )}
             {error && <p role='alert' className='text-destructive text-sm'>{error}</p>}
             <div className='flex flex-wrap gap-2'>
-              <Button type='submit' disabled={running || !model.trim() || (speech ? !text.trim() || !voice.trim() : !file)}>
+              <Button type='submit' disabled={running || !model.trim() || (speech ? !text.trim() : !file)}>
                 {t(running ? 'audio.running' : 'audio.run')}
               </Button>
               {running && <Button type='button' variant='outline' onClick={() => abort.current?.abort()}>{t('chat.stop')}</Button>}
@@ -172,7 +172,7 @@ export default function AudioStudio() {
               <p className='whitespace-pre-wrap break-words text-sm'>{result.text}</p>
             )}
             <Button variant='outline' asChild>
-              <a href={result.url} download={result.mode === 'speech' ? 'speech.mp3' : 'transcript.txt'}>{t('audio.download')}</a>
+              <a href={result.url} download={result.fileName}>{t('audio.download')}</a>
             </Button>
           </CardContent>
         </Card>

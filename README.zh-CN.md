@@ -42,11 +42,11 @@ A1O Platform 是一个独立维护的 AI 网关，最初派生自 [One API](http
 | **对话 → Playground** | 发送原生 OpenAI Chat Completions、OpenAI Responses、Anthropic Messages 或 Gemini 请求。查看原始 JSON 或流式事件，用同一份请求对比两个模型，并复制 cURL 示例。 |
 | **对话 → 工具与 Skill** | 创建个人 Skill，或导入一份不超过 64 KiB 的 `SKILL.md` 并编辑后保存。在对话里选择 Skill，或将它绑定到智能体供对话和 Work 使用。支持工具调用的模型会看到名称和描述，并按需加载指令。 |
 | **工作区 → 资料库** | 支持私有 TXT、Markdown、CSV、TSV、PDF、DOCX、XLSX、PPTX、JPEG、PNG、GIF 和 WebP。Chat 可检索已提取的文本并打开引用。默认单文件 16 MiB、单库 256 MiB，每库最多 64 份。管理员可以修改两项容量限制。参见 [资料库说明](docs/knowledge-libraries.md)。 |
-| **图像生成 → 图片／视频** | 通过火山引擎方舟 Seedream、兼容的 Gemini 等已支持模型生成图片，可预览、下载原图，并将图片附到对话或 Work。Seedream 和兼容的 Gemini 图像模型支持 PNG、JPEG 和 WebP 参考图。方舟 Seedance 支持文生视频及可选首帧，输出 720p、5–8 秒视频。Gemini `gemini-omni-1.2-flash` 支持生成 360p、3–8 秒的文生视频。 |
-| **音频** | 使用兼容模型合成语音、转写音频或将语音翻译成英文。可试听、下载生成的音频，也可导出转写文本。 |
+| **图像生成 → 图片／视频** | 通过火山引擎方舟 Seedream、兼容的 Gemini 等已支持模型生成图片，可预览、下载原图，并将图片附到对话或 Work。Seedream 和兼容的 Gemini 图像模型支持 PNG、JPEG 和 WebP 参考图。方舟 Seedance 支持文生视频及可选首帧，输出 720p、5–8 秒视频。Gemini `gemini-omni-1.2-flash` 支持生成 360p、3–8 秒的文生视频。MiniMax H3 支持文生视频和可选首帧，输出 768P 或 2K、4–15 秒的视频。 |
+| **音频** | 通过 Google Gemini、阿里云百炼、火山引擎豆包、MiniMax 或 ElevenLabs 合成语音和转写上传的录音。兼容的 Gemini 模型还可将上传的录音翻译成英文。可试听、下载音频并导出转写文本。 |
 | **账户 → 兑换码** | 使用兑换码，或通过站点已启用的 Stripe Checkout、Airwallex、易支付 V1/V2、NOWPayments 或 GMPay Edge 购买一次性额度套餐。 |
 
-站长通过 `ARK_MEDIA_PRICES` 设置方舟模型额度费率，通过 `PAYMENT_PACKAGES` 配置套餐价格。Stripe、Airwallex、NOWPayments 和 GMPay 使用美元美分。易支付的人民币价格以分单独配置。用 `NOWPAYMENTS_PAY_CURRENCIES` 启用一种或多种 NOWPayments 币种和网络，在 GMPay Edge 中配置 GMPay 收款方式。接入和测试步骤见[媒体与支付部署指南](docs/media-and-payments.md)。
+站长通过 `ARK_MEDIA_PRICES` 设置方舟费率，通过 `MINIMAX_VIDEO_PRICES` 按分辨率设置 MiniMax H3 费率，通过 `PAYMENT_PACKAGES` 配置套餐价格。Stripe、Airwallex、NOWPayments 和 GMPay 使用美元美分。易支付的人民币价格以分单独配置。用 `NOWPAYMENTS_PAY_CURRENCIES` 启用一种或多种 NOWPayments 币种和网络，在 GMPay Edge 中配置 GMPay 收款方式。接入和测试步骤见[媒体与支付部署指南](docs/media-and-payments.md)。
 
 对话输入框里的 Skill 选择从下一条消息生效。如需修改会话默认选择，请在对话设置中保存。全局 Skill 由管理员在控制台管理。导入读取 YAML 中的 `name`、`description` 和 Markdown 正文。工具白名单在 Skill 编辑器中配置。导入只处理指令文本，不会安装脚本或连接 MCP 服务。
 

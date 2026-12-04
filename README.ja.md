@@ -41,11 +41,11 @@ A1O Platform は [One API](https://github.com/songquanpeng/one-api) から派生
 | --- | --- |
 | **Chat → Playground** | OpenAI Chat Completions、OpenAI Responses、Anthropic Messages、Gemini のネイティブ形式でリクエストを送信できます。JSON やストリーミングイベントの確認、同じリクエストでの 2 モデルの比較、cURL サンプルのコピーが可能です。 |
 | **Workspace → Knowledge libraries** | 非公開の TXT、Markdown、CSV、TSV、PDF、DOCX、XLSX、PPTX、JPEG、PNG、GIF、WebP をアップロードできます。Chat では抽出したテキストを検索し、引用箇所を開けます。既定では 1 ファイル 16 MiB、1 ライブラリ 256 MiB、最大 64 ファイルです。管理者は容量制限を変更できます。[資料ライブラリのガイド](docs/knowledge-libraries.md) を参照してください。 |
-| **画像生成 → 画像／動画** | Volcengine Ark Seedream や対応する Gemini モデルなどで画像を生成し、プレビュー、原本のダウンロード、Chat や Work への添付ができます。Seedream と対応する Gemini 画像モデルでは PNG、JPEG、WebP の参照画像を指定できます。Ark の Seedance ではテキストから 720p、5～8 秒の動画を生成でき、先頭フレームも指定できます。Gemini の `gemini-omni-1.2-flash` はテキストから 360p、3～8 秒の動画を生成します。 |
-| **音声** | 対応モデルで読み上げ音声の生成、文字起こし、音声から英語への翻訳が可能です。生成音声の再生とダウンロード、文字起こしのテキスト出力に対応します。 |
+| **画像生成 → 画像／動画** | Volcengine Ark Seedream や対応する Gemini モデルなどで画像を生成し、プレビュー、原本のダウンロード、Chat や Work への添付ができます。Seedream と対応する Gemini 画像モデルでは PNG、JPEG、WebP の参照画像を指定できます。Ark の Seedance ではテキストから 720p、5～8 秒の動画を生成でき、先頭フレームも指定できます。Gemini の `gemini-omni-1.2-flash` はテキストから 360p、3～8 秒の動画を生成します。MiniMax H3 では、テキストと任意の先頭フレームから 768P または 2K の 4～15 秒の動画を生成できます。 |
+| **音声** | Google Gemini、Alibaba DashScope、Volcengine Doubao、MiniMax、ElevenLabs で音声を合成し、アップロードした録音を文字起こしできます。対応する Gemini モデルでは、アップロードした録音を英語に翻訳できます。生成音声の再生やダウンロード、文字起こしの書き出しに対応します。 |
 | **Account → Redeem** | 引換コードを使うか、サイトで有効になっている Stripe Checkout、Airwallex、EPay V1/V2、NOWPayments、GMPay Edge で買い切りの利用枠を購入できます。 |
 
-運営者は `ARK_MEDIA_PRICES` で Ark モデルの利用単価を設定し、`PAYMENT_PACKAGES` でパッケージ価格を定義します。Stripe、Airwallex、NOWPayments、GMPay には米ドルのセントを使い、EPay には別途、中国人民元の分で価格を設定します。NOWPayments の通貨とネットワークは `NOWPAYMENTS_PAY_CURRENCIES` で有効にし、GMPay の受取方法は GMPay Edge で設定します。設定とテストの手順は[メディアと決済の運用ガイド](docs/media-and-payments.md)を参照してください。
+運営者は `ARK_MEDIA_PRICES` で Ark の利用単価、`MINIMAX_VIDEO_PRICES` で解像度ごとの MiniMax H3 の利用単価、`PAYMENT_PACKAGES` でパッケージ価格を設定します。Stripe、Airwallex、NOWPayments、GMPay には米ドルのセントを使い、EPay には別途、中国人民元の分で価格を設定します。NOWPayments の通貨とネットワークは `NOWPAYMENTS_PAY_CURRENCIES` で有効にし、GMPay の受取方法は GMPay Edge で設定します。設定とテストの手順は[メディアと決済の運用ガイド](docs/media-and-payments.md)を参照してください。
 
 Studio のヘッダーで 10 種類の表示言語を選択できます。アラビア語とペルシア語では右から左に表示します。管理コンソールでは中国語または英語を別に設定できます。
 

@@ -38,8 +38,6 @@ const STATUS_VARIANT: Record<ImageGenStatus, 'default' | 'secondary' | 'destruct
   needs_reconciliation: 'destructive',
 };
 
-const GEMINI_VIDEO_DURATIONS = [3, 4, 5, 6, 7, 8];
-const ARK_VIDEO_DURATIONS = [5, 6, 7, 8];
 const DEFAULT_SIZES = ['1024x1024', '1792x1024', '1024x1792', '512x512'];
 
 // Image workbench: prompt → queued persistent run → products. Leaving the
@@ -57,6 +55,7 @@ const Images: React.FC = () => {
   const [videoMode, setVideoMode] = useState(false);
   const [videoModel, setVideoModel] = useState('');
   const [duration, setDuration] = useState(4);
+  const [resolution, setResolution] = useState('');
   const [prompt, setPrompt] = useState('');
   const [size, setSize] = useState('1024x1024');
   const [quality, setQuality] = useState('');
@@ -82,11 +81,15 @@ const Images: React.FC = () => {
   const modelOptions = [...meta.known_models, ...meta.other_models];
   const imageModel = modelOptions.includes(model) ? model : modelOptions[0] || '';
   const activeVideoModel = meta.video_models?.includes(videoModel) ? videoModel : meta.video_models?.[0] || '';
-  const arkVideo = meta.ark_video_models?.includes(activeVideoModel) ?? false;
-  const videoDurations = arkVideo ? ARK_VIDEO_DURATIONS : GEMINI_VIDEO_DURATIONS;
+  const videoSettings = meta.video_settings?.[activeVideoModel];
+  const videoDurations = videoSettings
+    ? Array.from({ length: videoSettings.max_duration - videoSettings.min_duration + 1 }, (_, index) => videoSettings.min_duration + index)
+    : [];
   const videoDuration = videoDurations.includes(duration) ? duration : videoDurations[0];
+  const videoResolution = videoSettings?.resolutions.includes(resolution) ? resolution : videoSettings?.resolutions[0];
   const activeModel = videoMode ? activeVideoModel : imageModel;
-  const supportsReference = videoMode ? arkVideo : (meta.reference_models?.includes(imageModel) ?? false);
+  const supportsReference = videoMode ? !!videoSettings?.reference : (meta.reference_models?.includes(imageModel) ?? false);
+  const usesReferenceRatio = videoMode && !!videoSettings?.reference_sets_ratio && !!reference;
   const arkImage = meta.ark_image_models?.includes(imageModel) ?? false;
   const qualities = supportsReference && !arkImage && !model.startsWith('gemini-2.5-')
     ? ['1K', '2K', '4K']
@@ -180,8 +183,8 @@ const Images: React.FC = () => {
         setReference((current) => current === reference ? { fileId: stored.id, name: stored.name } : current);
       }
       await imagesApi.create({
-        model: activeModel, prompt, size, n: videoMode ? 1 : n,
-        quality: videoMode ? (arkVideo ? '720p' : '360p') : quality || undefined,
+        model: activeModel, prompt, size: usesReferenceRatio ? 'adaptive' : size, n: videoMode ? 1 : n,
+        quality: videoMode ? videoResolution : quality || undefined,
         video_duration: videoMode ? videoDuration : undefined,
         reference_asset_id: reference?.asset?.id, reference_file_id: fileId,
       });
@@ -192,7 +195,7 @@ const Images: React.FC = () => {
     } finally {
       setSubmitting(false);
     }
-  }, [activeModel, prompt, size, n, quality, reference, submitting, supportsReference, videoMode, videoDuration, arkVideo, reload]);
+  }, [activeModel, prompt, size, n, quality, reference, submitting, supportsReference, videoMode, videoDuration, videoResolution, usesReferenceRatio, reload]);
 
   const retrySave = async (id: number) => {
     try {
@@ -357,7 +360,7 @@ const Images: React.FC = () => {
           {videoMode ? (
             <>
               <p className='text-muted-foreground text-sm'>
-                {arkVideo ? '720p · MP4' : t('images.videoLimits', { model: activeModel })}
+                {videoSettings?.resolutions.join(' / ')} · MP4
               </p>
               <div className='grid gap-4 sm:grid-cols-3'>
                 <div className='grid gap-2'>
@@ -373,7 +376,7 @@ const Images: React.FC = () => {
                     </SelectContent>
                   </Select>
                 </div>
-                <div className='grid gap-2'>
+                {!usesReferenceRatio && <div className='grid gap-2'>
                   <Label htmlFor='video-ratio'>{t('images.aspectRatio')}</Label>
                   <Select value={size} onValueChange={setSize}>
                     <SelectTrigger id='video-ratio'><SelectValue /></SelectTrigger>
@@ -382,7 +385,7 @@ const Images: React.FC = () => {
                       <SelectItem value='9:16'>9:16</SelectItem>
                     </SelectContent>
                   </Select>
-                </div>
+                </div>}
                 <div className='grid gap-2'>
                   <Label htmlFor='video-duration'>{t('images.duration')}</Label>
                   <Select value={String(videoDuration)} onValueChange={(value) => setDuration(Number(value))}>
@@ -394,6 +397,17 @@ const Images: React.FC = () => {
                     </SelectContent>
                   </Select>
                 </div>
+                {(videoSettings?.resolutions.length ?? 0) > 1 && (
+                  <div className='grid gap-2'>
+                    <Label htmlFor='video-resolution'>{t('images.resolution')}</Label>
+                    <Select value={videoResolution} onValueChange={setResolution}>
+                      <SelectTrigger id='video-resolution'><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {videoSettings?.resolutions.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
               </div>
             </>
           ) : (
@@ -485,7 +499,7 @@ const Images: React.FC = () => {
             <div className='grid gap-2'>
               {supportsReference && (
                 <>
-                  <Label htmlFor='image-reference'>{t(arkVideo && videoMode ? 'images.firstFrame' : 'images.reference')}</Label>
+                  <Label htmlFor='image-reference'>{t(videoMode ? 'images.firstFrame' : 'images.reference')}</Label>
                   <Input id='image-reference' type='file' accept='image/png,image/jpeg,image/webp'
                     disabled={submitting} onChange={(event) => {
                       const file = event.target.files?.[0];

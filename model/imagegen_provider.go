@@ -12,7 +12,7 @@ import (
 	"gorm.io/gorm"
 )
 
-func ReserveArkMedia(ctx context.Context, gen *ImageGeneration, channelID int, quota int64) error {
+func ReserveProviderMedia(ctx context.Context, gen *ImageGeneration, channelID int, quota int64) error {
 	if quota <= 0 {
 		return errors.New("invalid media quota")
 	}
@@ -28,16 +28,16 @@ func ReserveArkMedia(ctx context.Context, gen *ImageGeneration, channelID int, q
 		return decreaseUserQuota(tx, gen.UserId, quota)
 	})
 	if err == nil {
-		gen.ArkChannelID, gen.ArkQuota = channelID, quota
+		gen.MediaChannelID, gen.MediaQuota = channelID, quota
 	}
 	return err
 }
 
-func StoreArkVideoTask(ctx context.Context, id int, taskID string) error {
+func StoreProviderVideoTask(ctx context.Context, id int, taskID string) error {
 	return updateRunningImageGeneration(ctx, id, map[string]any{"ark_task_id": taskID, "lease_expires_at": 0})
 }
 
-func ClaimArkVideoPoll() (*ImageGeneration, error) {
+func ClaimProviderVideoPoll() (*ImageGeneration, error) {
 	now := helper.GetTimestamp()
 	var jobs []ImageGeneration
 	if err := DB.Where("status = ? AND ark_task_id <> ? AND ark_next_poll <= ?", ImageGenStatusRunning, "", now).
@@ -53,12 +53,12 @@ func ClaimArkVideoPoll() (*ImageGeneration, error) {
 	return job, nil
 }
 
-func ScheduleArkVideoPoll(gen *ImageGeneration, delay time.Duration) error {
+func ScheduleProviderVideoPoll(gen *ImageGeneration, delay time.Duration) error {
 	return DB.Model(gen).UpdateColumn("ark_next_poll", helper.GetTimestamp()+int64(delay/time.Second)).Error
 }
 
-// FinishArkMedia applies the terminal state and the quota change atomically.
-func FinishArkMedia(ctx context.Context, gen *ImageGeneration, status, message string, results *string) (bool, error) {
+// FinishProviderMedia applies the terminal state and the quota change atomically.
+func FinishProviderMedia(ctx context.Context, gen *ImageGeneration, status, message string, results *string) (bool, error) {
 	var finished bool
 	err := DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		update := tx.Model(&ImageGeneration{Id: gen.Id}).Where("status = ? AND ark_quota > 0", ImageGenStatusRunning).Updates(map[string]any{
@@ -72,21 +72,21 @@ func FinishArkMedia(ctx context.Context, gen *ImageGeneration, status, message s
 		finished = true
 		user := tx.Model(&User{}).Where("id = ?", gen.UserId)
 		if status == ImageGenStatusFailed {
-			return user.UpdateColumn("quota", gorm.Expr("quota + ?", gen.ArkQuota)).Error
+			return user.UpdateColumn("quota", gorm.Expr("quota + ?", gen.MediaQuota)).Error
 		}
 		if err := user.UpdateColumns(map[string]any{
-			"used_quota":    gorm.Expr("used_quota + ?", gen.ArkQuota),
+			"used_quota":    gorm.Expr("used_quota + ?", gen.MediaQuota),
 			"request_count": gorm.Expr("request_count + 1"),
 		}).Error; err != nil {
 			return err
 		}
-		return tx.Model(&Channel{}).Where("id = ?", gen.ArkChannelID).
-			UpdateColumn("used_quota", gorm.Expr("used_quota + ?", gen.ArkQuota)).Error
+		return tx.Model(&Channel{}).Where("id = ?", gen.MediaChannelID).
+			UpdateColumn("used_quota", gorm.Expr("used_quota + ?", gen.MediaQuota)).Error
 	})
 	return finished && err == nil, err
 }
 
-func SaveArkVideoAsset(gen *ImageGeneration, body io.Reader, limit int64) error {
+func SaveProviderVideoAsset(gen *ImageGeneration, body io.Reader, limit int64) error {
 	existing, err := GetRunImageAssetSlots(gen.Id, gen.UserId)
 	if err != nil || existing[0] {
 		return err
@@ -97,13 +97,13 @@ func SaveArkVideoAsset(gen *ImageGeneration, body io.Reader, limit int64) error 
 		return err
 	}
 	if http.DetectContentType(header[:n]) != "video/mp4" {
-		return errors.New("Ark result is not MP4")
+		return errors.New("video result is not MP4")
 	}
 	dir := imageAssetRoot()
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return err
 	}
-	file, err := os.CreateTemp(dir, "ark-video-*")
+	file, err := os.CreateTemp(dir, "provider-video-*")
 	if err != nil {
 		return err
 	}
@@ -118,7 +118,7 @@ func SaveArkVideoAsset(gen *ImageGeneration, body io.Reader, limit int64) error 
 	}
 	size := int64(n) + copied
 	if size > limit {
-		return errors.New("Ark video exceeds download limit")
+		return errors.New("video exceeds download limit")
 	}
 	if err := file.Close(); err != nil {
 		return err
@@ -138,10 +138,10 @@ func SaveArkVideoAsset(gen *ImageGeneration, body io.Reader, limit int64) error 
 	return err
 }
 
-func MarkArkMediaUncertain(ctx context.Context, id int) error {
+func MarkProviderMediaUncertain(ctx context.Context, id int) error {
 	return updateRunningImageGeneration(ctx, id, map[string]any{
 		"status":           ImageGenStatusNeedsReconciliation,
-		"error":            "Ark generation outcome needs reconciliation",
+		"error":            "Media generation outcome needs reconciliation",
 		"lease_expires_at": 0,
 	})
 }

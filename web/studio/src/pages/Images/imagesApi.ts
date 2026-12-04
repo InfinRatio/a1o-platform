@@ -46,7 +46,7 @@ export interface ImageMeta {
   reference_models?: string[];
   video_models?: string[];
   ark_image_models?: string[];
-  ark_video_models?: string[];
+  video_settings?: Record<string, { min_duration: number; max_duration: number; resolutions: string[]; reference: boolean; reference_sets_ratio?: boolean }>;
   known_sizes: Record<string, string[]>;
   max_active: number;
   max_reference_bytes?: number;

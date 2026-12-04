@@ -74,6 +74,7 @@ func GetImageMeta(c *gin.Context) {
 	videoModels := make([]string, 0)
 	arkImages := make([]string, 0)
 	arkVideos := make([]string, 0)
+	videoSettings := make(map[string]studioVideoSettings)
 	group, err := model.CacheGetUserGroup(c.GetInt(ctxkey.Id))
 	if err != nil {
 		imageError(c, err)
@@ -84,20 +85,30 @@ func GetImageMeta(c *gin.Context) {
 		if name == studioVideoModel {
 			channel, err := lifecycle.SelectForRequest(lifecycle.Request{Model: name, Principal: lifecycle.Principal{UserID: c.GetInt(ctxkey.Id)}}, native.GeminiInteractions)
 			if err == nil {
-				group, groupErr := model.CacheGetUserGroup(c.GetInt(ctxkey.Id))
-				if groupErr == nil {
-					if _, priceErr := videoQuota(mappedImageModel(channel, name), group, 3); priceErr == nil {
-						videoModels = append(videoModels, name)
-					}
+				if _, priceErr := videoQuota(mappedImageModel(channel, name), group, 3); priceErr == nil {
+					videoModels = append(videoModels, name)
+					videoSettings[name] = studioVideoSettings{MinDuration: 3, MaxDuration: 8, Resolutions: []string{studioVideoResolution}}
 				}
+			}
+		} else if miniMaxVideoName(name) {
+			var resolutions []string
+			for _, resolution := range []string{"768P", "2K"} {
+				if _, _, err := selectProviderMedia(name, group, resolution, 4); err == nil {
+					resolutions = append(resolutions, resolution)
+				}
+			}
+			if len(resolutions) > 0 {
+				videoModels = append(videoModels, name)
+				videoSettings[name] = studioVideoSettings{MinDuration: 4, MaxDuration: 15, Resolutions: resolutions, Reference: true, ReferenceSetsRatio: true}
 			}
 		} else if arkImageName(name) || arkVideoName(name) {
 			if arkVideoName(name) {
-				if _, _, err := selectArkMedia(name, group, 5); err == nil {
+				if _, _, err := selectProviderMedia(name, group, arkVideoResolution, 5); err == nil {
 					videoModels = append(videoModels, name)
 					arkVideos = append(arkVideos, name)
+					videoSettings[name] = studioVideoSettings{MinDuration: 5, MaxDuration: 8, Resolutions: []string{arkVideoResolution}, Reference: true}
 				}
-			} else if _, _, err := selectArkMedia(name, group, 1); err == nil {
+			} else if _, _, err := selectProviderMedia(name, group, "", 1); err == nil {
 				known = append(known, name)
 				referenceModels = append(referenceModels, name)
 				arkImages = append(arkImages, name)
@@ -131,13 +142,21 @@ func GetImageMeta(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{
 		"known_models": known, "reference_models": referenceModels, "video_models": videoModels,
-		"ark_image_models": arkImages, "ark_video_models": arkVideos,
+		"ark_image_models": arkImages, "ark_video_models": arkVideos, "video_settings": videoSettings,
 		"other_models":        other,
 		"known_sizes":         sizes,
 		"max_active":          imageMaxActivePerUser,
 		"max_reference_bytes": maxImageReferenceBytes,
 		"max_upload_bytes":    config.ChatMaxFileBytes,
 	}})
+}
+
+type studioVideoSettings struct {
+	MinDuration        int      `json:"min_duration"`
+	MaxDuration        int      `json:"max_duration"`
+	Resolutions        []string `json:"resolutions"`
+	Reference          bool     `json:"reference"`
+	ReferenceSetsRatio bool     `json:"reference_sets_ratio,omitempty"`
 }
 
 type imageCreateRequest struct {
@@ -175,23 +194,24 @@ func CreateImageGeneration(c *gin.Context) {
 	if req.N == 0 {
 		req.N = 1
 	}
-	var arkChannel *model.Channel
-	if arkImageName(req.Model) || arkVideoName(req.Model) {
+	var mediaChannel *model.Channel
+	miniMax := miniMaxVideoName(req.Model)
+	if arkImageName(req.Model) || arkVideoName(req.Model) || miniMax {
 		group, err := model.CacheGetUserGroup(userId)
 		if err != nil {
 			imageError(c, err)
 			return
 		}
-		arkChannel, _, err = selectArkMedia(req.Model, group, max(1, req.VideoDuration))
-		if err != nil && arkVideoName(req.Model) {
+		mediaChannel, _, err = selectProviderMedia(req.Model, group, req.Quality, max(1, req.VideoDuration))
+		if err != nil && (arkVideoName(req.Model) || miniMax) {
 			imageError(c, err)
 			return
 		}
 	}
-	ark := arkChannel != nil
+	providerMedia := mediaChannel != nil
 	if req.Size == "" {
 		req.Size = "1024x1024"
-		if ark && arkImageName(req.Model) {
+		if providerMedia && arkImageName(req.Model) {
 			req.Size = arkImageSizes[0]
 		}
 	}
@@ -199,7 +219,7 @@ func CreateImageGeneration(c *gin.Context) {
 		req.Size = "1:1"
 	}
 	if req.ReferenceAssetId != 0 || req.ReferenceFileId != 0 {
-		if !ark && (!isGeminiImageModel(req.Model) || geminiImageRatios[req.Size] == "") {
+		if !providerMedia && (!isGeminiImageModel(req.Model) || geminiImageRatios[req.Size] == "") {
 			imageError(c, errors.New("该模型不支持工作台参考图"))
 			return
 		}
@@ -216,7 +236,16 @@ func CreateImageGeneration(c *gin.Context) {
 		}
 	}
 	var validationErr error
-	if ark {
+	if miniMax {
+		if req.ReferenceAssetId != 0 || req.ReferenceFileId != 0 {
+			req.Size = "adaptive"
+		}
+		if req.VideoDuration < 4 || req.VideoDuration > 15 || (req.Quality != "768P" && req.Quality != "2K") ||
+			(req.Size != "16:9" && req.Size != "9:16" && req.Size != "adaptive") || req.N != 1 || len(req.Prompt) > 4096 ||
+			(req.Size == "adaptive" && req.ReferenceAssetId == 0 && req.ReferenceFileId == 0) {
+			validationErr = errors.New("invalid MiniMax video settings")
+		}
+	} else if providerMedia {
 		if !validateArkMedia(req) {
 			validationErr = errors.New("invalid Ark media settings")
 		}
@@ -230,7 +259,7 @@ func CreateImageGeneration(c *gin.Context) {
 		return
 	}
 	apiRequest := lifecycle.Request{Model: req.Model, Principal: lifecycle.Principal{UserID: userId}}
-	if !ark && req.VideoDuration != 0 {
+	if !providerMedia && req.VideoDuration != 0 {
 		channel, selectionErr := lifecycle.SelectForRequest(apiRequest, native.GeminiInteractions)
 		if selectionErr != nil {
 			imageError(c, errors.New(selectionErr.Message))
@@ -266,8 +295,8 @@ func CreateImageGeneration(c *gin.Context) {
 		Size: req.Size, Quality: req.Quality, N: req.N,
 		IdempotencyKey: req.IdempotencyKey,
 	}
-	if ark {
-		gen.ArkChannelID = arkChannel.Id
+	if providerMedia {
+		gen.MediaChannelID = mediaChannel.Id
 	}
 	existing, created, err := model.CreateImageGeneration(gen)
 	if err != nil {
@@ -585,10 +614,10 @@ func StartImageWorker() {
 
 func imageWorkerLoop() {
 	for {
-		if job, err := model.ClaimArkVideoPoll(); err != nil {
-			logger.SysError("Ark video poll claim failed: " + err.Error())
+		if job, err := model.ClaimProviderVideoPoll(); err != nil {
+			logger.SysError("Provider video poll claim failed: " + err.Error())
 		} else if job != nil {
-			pollArkVideo(context.Background(), job)
+			pollProviderVideo(context.Background(), job)
 		}
 		gen, err := model.ClaimQueuedImageGeneration()
 		if err != nil {
@@ -675,11 +704,11 @@ func executeImageGeneration(ctx context.Context, gen *model.ImageGeneration) {
 			// The lease sweep can recover a saved result or flag a charge for review.
 		}
 	}()
-	if gen.ArkChannelID != 0 {
-		if err := startArkMedia(ctx, gen); err != nil {
-			if gen.ArkQuota > 0 {
-				if writeErr := arkMediaUncertain(gen, err); writeErr != nil {
-					logger.Errorf(ctx, "Ark media %d: persist reconciliation state: %v", gen.Id, writeErr)
+	if gen.MediaChannelID != 0 {
+		if err := startProviderMedia(ctx, gen); err != nil {
+			if gen.MediaQuota > 0 {
+				if writeErr := providerMediaUncertain(gen, err); writeErr != nil {
+					logger.Errorf(ctx, "Provider media %d: persist reconciliation state: %v", gen.Id, writeErr)
 				}
 			} else {
 				finish(model.ImageGenStatusFailed, err.Error(), 0)

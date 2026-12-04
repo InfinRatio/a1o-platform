@@ -45,8 +45,14 @@ const (
 	// differ from the Gemini API kind, so it is routed to its own kind.
 	GeminiCLI = 57
 
+	GoogleAudio     = 58
+	DashScopeAudio  = 59
+	DoubaoAudio     = 60
+	MiniMaxMedia    = 61
+	ElevenLabsAudio = 62
+
 	// Dummy is the exclusive upper bound of valid kind IDs, not a kind.
-	Dummy = 58
+	Dummy = 63
 )
 
 // IsValid reports whether kind names a channel kind that actually exists.
@@ -57,7 +63,15 @@ func IsValid(kind int) bool {
 	switch kind {
 	case OpenAI, Azure, Anthropic, Gemini, AwsClaude,
 		Cloudflare, VertextAI, Replicate,
-		TypeSafe, OpenAIResponses, OpenRouter, Vercel, VolcengineArk, GeminiCLI:
+		TypeSafe, OpenAIResponses, OpenRouter, Vercel, VolcengineArk, GeminiCLI, GoogleAudio, DashScopeAudio, DoubaoAudio, MiniMaxMedia, ElevenLabsAudio:
+		return true
+	}
+	return false
+}
+
+func ProviderAudio(kind int) bool {
+	switch kind {
+	case GoogleAudio, DashScopeAudio, DoubaoAudio, MiniMaxMedia, ElevenLabsAudio:
 		return true
 	}
 	return false

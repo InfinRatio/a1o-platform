@@ -12,7 +12,9 @@ import (
 	"github.com/infinmalum/a1o-platform/common/ctxkey"
 	"github.com/infinmalum/a1o-platform/common/logger"
 	"github.com/infinmalum/a1o-platform/model"
+	"github.com/infinmalum/a1o-platform/relay/channeltype"
 	"github.com/infinmalum/a1o-platform/relay/lifecycle"
+	"github.com/infinmalum/a1o-platform/relay/relaymode"
 )
 
 type ModelRequest struct {
@@ -51,7 +53,22 @@ func Distribute() func(c *gin.Context) {
 					affinity = lifecycle.RequestAffinity(body, userId, c.GetInt(ctxkey.TokenId))
 				}
 			}
-			selected, selectErr := lifecycle.SelectChannel(lifecycle.Selection{Group: userGroup, Model: requestModel, Type: -1, Source: source, Affinity: affinity})
+			selection := lifecycle.Selection{Group: userGroup, Model: requestModel, Type: -1, Source: source, Affinity: affinity}
+			selected, selectErr := lifecycle.SelectChannel(selection)
+			if selectErr == nil {
+				if match := mediaChannelFilter(path); match != nil && !match(selected.Type) {
+					for kind := 1; kind < channeltype.Dummy; kind++ {
+						if channeltype.IsValid(kind) && match(kind) {
+							selection.Types = append(selection.Types, kind)
+						}
+					}
+					// When a model name is shared, select a channel that can
+					// carry this operation. Otherwise preserve the relay's error.
+					if compatible, err := lifecycle.SelectChannel(selection); err == nil {
+						selected = compatible
+					}
+				}
+			}
 			if selectErr != nil {
 				message := fmt.Sprintf("当前分组 %s 下对于模型 %s 无可用渠道", userGroup, requestModel)
 				abortWithMessage(c, http.StatusServiceUnavailable, message)
@@ -83,4 +100,21 @@ func SetupContextForSelectedChannel(c *gin.Context, channel *model.Channel, mode
 	c.Set(ctxkey.BaseURL, channel.GetBaseURL())
 	cfg, _ := channel.LoadConfig()
 	c.Set(ctxkey.Config, cfg)
+}
+
+func mediaChannelFilter(path string) func(int) bool {
+	switch path {
+	case "/v1/audio/speech", "/v1/audio/transcriptions":
+		return func(kind int) bool {
+			return channeltype.ProviderAudio(kind) || channeltype.OpenAIWireSupportsOperation(kind, relaymode.AudioSpeech)
+		}
+	case "/v1/audio/translations":
+		return func(kind int) bool {
+			return kind == channeltype.GoogleAudio || channeltype.OpenAIWireSupportsOperation(kind, relaymode.AudioTranslation)
+		}
+	case "/v1/chat/completions", "/v1/messages", "/v1/responses":
+		return func(kind int) bool { return !channeltype.ProviderAudio(kind) }
+	default:
+		return nil
+	}
 }
