@@ -30,7 +30,7 @@ RUN go mod download
 COPY . .
 COPY --from=builder /web/build ./web/build
 
-RUN go build -trimpath -ldflags "-s -w -X 'github.com/infinmalum/a1o-platform/common.Version=$(cat VERSION)' -linkmode external -extldflags '-static'" -o a1o-platform
+RUN go build -trimpath -ldflags "-s -w -X 'github.com/InfinRatio/a1o-platform/common.Version=$(cat VERSION)' -linkmode external -extldflags '-static'" -o a1o-platform
 
 FROM alpine:latest
 

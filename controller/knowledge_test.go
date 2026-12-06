@@ -10,9 +10,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/InfinRatio/a1o-platform/common/ctxkey"
+	"github.com/InfinRatio/a1o-platform/model"
 	"github.com/gin-gonic/gin"
-	"github.com/infinmalum/a1o-platform/common/ctxkey"
-	"github.com/infinmalum/a1o-platform/model"
 	"github.com/stretchr/testify/require"
 )
 

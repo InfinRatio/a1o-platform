@@ -2,8 +2,8 @@ package validator
 
 import (
 	"errors"
-	"github.com/infinmalum/a1o-platform/relay/model"
-	"github.com/infinmalum/a1o-platform/relay/relaymode"
+	"github.com/InfinRatio/a1o-platform/relay/model"
+	"github.com/InfinRatio/a1o-platform/relay/relaymode"
 	"math"
 )
 

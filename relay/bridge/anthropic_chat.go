@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/infinmalum/a1o-platform/relay/native"
+	"github.com/InfinRatio/a1o-platform/relay/native"
 )
 
 // AnthropicToChatRequest converts the Messages subset that Chat Completions

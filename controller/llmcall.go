@@ -8,12 +8,12 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/infinmalum/a1o-platform/common/config"
-	"github.com/infinmalum/a1o-platform/model"
-	"github.com/infinmalum/a1o-platform/relay/billing"
-	"github.com/infinmalum/a1o-platform/relay/channeltype"
-	"github.com/infinmalum/a1o-platform/relay/lifecycle"
-	"github.com/infinmalum/a1o-platform/relay/native"
+	"github.com/InfinRatio/a1o-platform/common/config"
+	"github.com/InfinRatio/a1o-platform/model"
+	"github.com/InfinRatio/a1o-platform/relay/billing"
+	"github.com/InfinRatio/a1o-platform/relay/channeltype"
+	"github.com/InfinRatio/a1o-platform/relay/lifecycle"
+	"github.com/InfinRatio/a1o-platform/relay/native"
 )
 
 // captureWriter collects a non-streaming lifecycle response so login-state

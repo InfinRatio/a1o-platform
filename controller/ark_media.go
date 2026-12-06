@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/infinmalum/a1o-platform/model"
-	"github.com/infinmalum/a1o-platform/relay/channeltype"
+	"github.com/InfinRatio/a1o-platform/model"
+	"github.com/InfinRatio/a1o-platform/relay/channeltype"
 )
 
 var arkImageSizes = []string{"2048x2048", "2816x1584", "1584x2816"}

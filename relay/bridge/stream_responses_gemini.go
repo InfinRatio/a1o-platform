@@ -4,7 +4,7 @@ import (
 	"errors"
 	"io"
 
-	"github.com/infinmalum/a1o-platform/relay/native"
+	"github.com/InfinRatio/a1o-platform/relay/native"
 )
 
 // Stream converts Gemini GenerateContent events into Responses events. Thought

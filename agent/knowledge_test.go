@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/infinmalum/a1o-platform/model"
+	"github.com/InfinRatio/a1o-platform/model"
 	"github.com/stretchr/testify/require"
 )
 

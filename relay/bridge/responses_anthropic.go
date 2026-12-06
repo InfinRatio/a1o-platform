@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/infinmalum/a1o-platform/relay/native"
+	"github.com/InfinRatio/a1o-platform/relay/native"
 )
 
 // responsesAnthropic converts the Responses client wire onto Anthropic

@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/infinmalum/a1o-platform/common/config"
-	"github.com/infinmalum/a1o-platform/relay/model"
+	"github.com/InfinRatio/a1o-platform/common/config"
+	"github.com/InfinRatio/a1o-platform/relay/model"
 )
 
 func ShouldDisableChannel(err *model.Error, statusCode int) bool {

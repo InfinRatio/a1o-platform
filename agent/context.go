@@ -8,9 +8,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/infinmalum/a1o-platform/common/config"
-	"github.com/infinmalum/a1o-platform/model"
-	openaiadapter "github.com/infinmalum/a1o-platform/relay/adaptor/openai"
+	"github.com/InfinRatio/a1o-platform/common/config"
+	"github.com/InfinRatio/a1o-platform/model"
+	openaiadapter "github.com/InfinRatio/a1o-platform/relay/adaptor/openai"
 )
 
 const compactSummarizerTokens = int64(1536)

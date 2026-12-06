@@ -6,7 +6,7 @@ import (
 	"errors"
 	"sync"
 
-	"github.com/infinmalum/a1o-platform/common/helper"
+	"github.com/InfinRatio/a1o-platform/common/helper"
 	"gorm.io/gorm"
 )
 
@@ -131,10 +131,10 @@ func (account *UpstreamAccount) Insert() error {
 // UpdateUpstreamAccountMetadata changes administrator-facing fields only.
 func UpdateUpstreamAccountMetadata(id int, name string, concurrencyLimit int, status int) error {
 	return DB.Model(&UpstreamAccount{}).Where("id = ?", id).Updates(map[string]interface{}{
-		"name":             name,
+		"name":              name,
 		"concurrency_limit": concurrencyLimit,
-		"status":           status,
-		"updated_time":     helper.GetTimestamp(),
+		"status":            status,
+		"updated_time":      helper.GetTimestamp(),
 	}).Error
 }
 

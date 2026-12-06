@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/infinmalum/a1o-platform/relay/native"
+	"github.com/InfinRatio/a1o-platform/relay/native"
 )
 
 // GeminiToChatRequest converts the GenerateContent request subset that Chat

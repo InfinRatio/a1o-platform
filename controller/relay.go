@@ -6,13 +6,13 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/infinmalum/a1o-platform/common/ctxkey"
-	"github.com/infinmalum/a1o-platform/relay/channeltype"
-	relaycontroller "github.com/infinmalum/a1o-platform/relay/controller"
-	"github.com/infinmalum/a1o-platform/relay/lifecycle"
-	"github.com/infinmalum/a1o-platform/relay/model"
-	"github.com/infinmalum/a1o-platform/relay/native"
-	"github.com/infinmalum/a1o-platform/relay/relaymode"
+	"github.com/InfinRatio/a1o-platform/common/ctxkey"
+	"github.com/InfinRatio/a1o-platform/relay/channeltype"
+	relaycontroller "github.com/InfinRatio/a1o-platform/relay/controller"
+	"github.com/InfinRatio/a1o-platform/relay/lifecycle"
+	"github.com/InfinRatio/a1o-platform/relay/model"
+	"github.com/InfinRatio/a1o-platform/relay/native"
+	"github.com/InfinRatio/a1o-platform/relay/relaymode"
 )
 
 // openAIWireChannel reports whether the channel selected by the dispatcher

@@ -10,8 +10,8 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/infinmalum/a1o-platform/common/helper"
-	"github.com/infinmalum/a1o-platform/common/random"
+	"github.com/InfinRatio/a1o-platform/common/helper"
+	"github.com/InfinRatio/a1o-platform/common/random"
 )
 
 // Tables backing the built-in chat runtime: sessions hold per-conversation

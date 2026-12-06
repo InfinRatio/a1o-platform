@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/infinmalum/a1o-platform/model"
+	"github.com/InfinRatio/a1o-platform/model"
 )
 
 func TestSkillLoadsOnDemandInChatAndWork(t *testing.T) {

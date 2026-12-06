@@ -5,8 +5,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	billingratio "github.com/infinmalum/a1o-platform/relay/billing/ratio"
-	"github.com/infinmalum/a1o-platform/relay/channeltype"
+	billingratio "github.com/InfinRatio/a1o-platform/relay/billing/ratio"
+	"github.com/InfinRatio/a1o-platform/relay/channeltype"
 	"github.com/stretchr/testify/require"
 )
 

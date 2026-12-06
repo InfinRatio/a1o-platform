@@ -5,7 +5,7 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/infinmalum/a1o-platform/common/helper"
+	"github.com/InfinRatio/a1o-platform/common/helper"
 )
 
 // Work runtime tables: WorkTask is the user's goal (one task may be executed

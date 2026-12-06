@@ -5,7 +5,7 @@ import (
 	"sort"
 	"sync"
 
-	"github.com/infinmalum/a1o-platform/common/logger"
+	"github.com/InfinRatio/a1o-platform/common/logger"
 )
 
 var groupRatioLock sync.RWMutex

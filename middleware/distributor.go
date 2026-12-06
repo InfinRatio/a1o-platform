@@ -8,13 +8,13 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/infinmalum/a1o-platform/common"
-	"github.com/infinmalum/a1o-platform/common/ctxkey"
-	"github.com/infinmalum/a1o-platform/common/logger"
-	"github.com/infinmalum/a1o-platform/model"
-	"github.com/infinmalum/a1o-platform/relay/channeltype"
-	"github.com/infinmalum/a1o-platform/relay/lifecycle"
-	"github.com/infinmalum/a1o-platform/relay/relaymode"
+	"github.com/InfinRatio/a1o-platform/common"
+	"github.com/InfinRatio/a1o-platform/common/ctxkey"
+	"github.com/InfinRatio/a1o-platform/common/logger"
+	"github.com/InfinRatio/a1o-platform/model"
+	"github.com/InfinRatio/a1o-platform/relay/channeltype"
+	"github.com/InfinRatio/a1o-platform/relay/lifecycle"
+	"github.com/InfinRatio/a1o-platform/relay/relaymode"
 )
 
 type ModelRequest struct {

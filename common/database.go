@@ -1,7 +1,7 @@
 package common
 
 import (
-	"github.com/infinmalum/a1o-platform/common/env"
+	"github.com/InfinRatio/a1o-platform/common/env"
 )
 
 var UsingSQLite = false

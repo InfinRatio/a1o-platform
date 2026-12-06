@@ -10,9 +10,9 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/InfinRatio/a1o-platform/relay/channeltype"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/aws/signer/v4"
-	"github.com/infinmalum/a1o-platform/relay/channeltype"
 )
 
 // AuthenticateProviderRequest applies channel-owned credentials to a raw native

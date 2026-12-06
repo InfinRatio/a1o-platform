@@ -11,23 +11,23 @@ import (
 	"github.com/gin-gonic/gin"
 	_ "github.com/joho/godotenv/autoload"
 
-	"github.com/infinmalum/a1o-platform/agent"
-	"github.com/infinmalum/a1o-platform/common"
-	"github.com/infinmalum/a1o-platform/common/client"
-	"github.com/infinmalum/a1o-platform/common/config"
-	"github.com/infinmalum/a1o-platform/common/i18n"
-	"github.com/infinmalum/a1o-platform/common/logger"
-	"github.com/infinmalum/a1o-platform/controller"
-	"github.com/infinmalum/a1o-platform/middleware"
-	"github.com/infinmalum/a1o-platform/model"
-	"github.com/infinmalum/a1o-platform/relay/adaptor/openai"
-	"github.com/infinmalum/a1o-platform/relay/credential"
-	"github.com/infinmalum/a1o-platform/router"
+	"github.com/InfinRatio/a1o-platform/agent"
+	"github.com/InfinRatio/a1o-platform/common"
+	"github.com/InfinRatio/a1o-platform/common/client"
+	"github.com/InfinRatio/a1o-platform/common/config"
+	"github.com/InfinRatio/a1o-platform/common/i18n"
+	"github.com/InfinRatio/a1o-platform/common/logger"
+	"github.com/InfinRatio/a1o-platform/controller"
+	"github.com/InfinRatio/a1o-platform/middleware"
+	"github.com/InfinRatio/a1o-platform/model"
+	"github.com/InfinRatio/a1o-platform/relay/adaptor/openai"
+	"github.com/InfinRatio/a1o-platform/relay/credential"
+	"github.com/InfinRatio/a1o-platform/router"
 	// Registers the ChatGPT subscription profile's refresher and capability
 	// validator in the upstream registry.
-	_ "github.com/infinmalum/a1o-platform/relay/upstream/anthropic"
-	_ "github.com/infinmalum/a1o-platform/relay/upstream/google"
-	_ "github.com/infinmalum/a1o-platform/relay/upstream/openai"
+	_ "github.com/InfinRatio/a1o-platform/relay/upstream/anthropic"
+	_ "github.com/InfinRatio/a1o-platform/relay/upstream/google"
+	_ "github.com/InfinRatio/a1o-platform/relay/upstream/openai"
 )
 
 //go:embed web/build/*

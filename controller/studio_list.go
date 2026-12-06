@@ -3,8 +3,8 @@ package controller
 import (
 	"strconv"
 
+	"github.com/InfinRatio/a1o-platform/model"
 	"github.com/gin-gonic/gin"
-	"github.com/infinmalum/a1o-platform/model"
 )
 
 func studioListPage(c *gin.Context, key string) model.ListPage {

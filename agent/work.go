@@ -7,11 +7,11 @@ import (
 	"fmt"
 	"strings"
 
-	normatool "github.com/infinmalum/norma-e/tool"
+	normatool "github.com/InfinRatio/norma-e/tool"
 
-	"github.com/infinmalum/a1o-platform/common/config"
-	"github.com/infinmalum/a1o-platform/common/logger"
-	"github.com/infinmalum/a1o-platform/model"
+	"github.com/InfinRatio/a1o-platform/common/config"
+	"github.com/InfinRatio/a1o-platform/common/logger"
+	"github.com/InfinRatio/a1o-platform/model"
 )
 
 // Work execution (R3): one claimed AgentRun driven to a terminal state by

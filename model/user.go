@@ -9,12 +9,12 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/infinmalum/a1o-platform/common"
-	"github.com/infinmalum/a1o-platform/common/blacklist"
-	"github.com/infinmalum/a1o-platform/common/config"
-	"github.com/infinmalum/a1o-platform/common/helper"
-	"github.com/infinmalum/a1o-platform/common/logger"
-	"github.com/infinmalum/a1o-platform/common/random"
+	"github.com/InfinRatio/a1o-platform/common"
+	"github.com/InfinRatio/a1o-platform/common/blacklist"
+	"github.com/InfinRatio/a1o-platform/common/config"
+	"github.com/InfinRatio/a1o-platform/common/helper"
+	"github.com/InfinRatio/a1o-platform/common/logger"
+	"github.com/InfinRatio/a1o-platform/common/random"
 )
 
 const (

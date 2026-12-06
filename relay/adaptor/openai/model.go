@@ -1,6 +1,6 @@
 package openai
 
-import "github.com/infinmalum/a1o-platform/relay/model"
+import "github.com/InfinRatio/a1o-platform/relay/model"
 
 type TextContent struct {
 	Type string `json:"type,omitempty"`

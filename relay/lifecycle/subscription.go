@@ -7,12 +7,12 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/infinmalum/a1o-platform/common/config"
-	"github.com/infinmalum/a1o-platform/model"
-	"github.com/infinmalum/a1o-platform/relay/account"
-	"github.com/infinmalum/a1o-platform/relay/credential"
-	"github.com/infinmalum/a1o-platform/relay/native"
-	"github.com/infinmalum/a1o-platform/relay/upstream"
+	"github.com/InfinRatio/a1o-platform/common/config"
+	"github.com/InfinRatio/a1o-platform/model"
+	"github.com/InfinRatio/a1o-platform/relay/account"
+	"github.com/InfinRatio/a1o-platform/relay/credential"
+	"github.com/InfinRatio/a1o-platform/relay/native"
+	"github.com/InfinRatio/a1o-platform/relay/upstream"
 )
 
 // credentialRefreshMargin rotates a credential this long before expiry so an

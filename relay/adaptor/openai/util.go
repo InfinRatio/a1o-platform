@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/infinmalum/a1o-platform/common/logger"
-	"github.com/infinmalum/a1o-platform/relay/model"
+	"github.com/InfinRatio/a1o-platform/common/logger"
+	"github.com/InfinRatio/a1o-platform/relay/model"
 )
 
 func ErrorWrapper(err error, code string, statusCode int) *model.ErrorWithStatusCode {

@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/infinmalum/a1o-platform/common/blacklist"
-	"github.com/infinmalum/norma-e/memory"
+	"github.com/InfinRatio/a1o-platform/common/blacklist"
+	"github.com/InfinRatio/norma-e/memory"
 	"github.com/stretchr/testify/require"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"

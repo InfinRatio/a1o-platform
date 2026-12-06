@@ -51,7 +51,7 @@ jobs:
           CGO_ENABLED: '1'
         run: |
           go mod download
-          go build -ldflags "-s -w -X 'github.com/infinmalum/a1o-platform/common.Version=$(git describe --tags)'" -o a1o-platform.exe
+          go build -ldflags "-s -w -X 'github.com/InfinRatio/a1o-platform/common.Version=$(git describe --tags)'" -o a1o-platform.exe
       - name: Release
         uses: softprops/action-gh-release@v1
         if: startsWith(github.ref, 'refs/tags/')

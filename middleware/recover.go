@@ -4,9 +4,9 @@ import (
 	"net/http"
 	"runtime/debug"
 
+	"github.com/InfinRatio/a1o-platform/common/logger"
+	relaymodel "github.com/InfinRatio/a1o-platform/relay/model"
 	"github.com/gin-gonic/gin"
-	"github.com/infinmalum/a1o-platform/common/logger"
-	relaymodel "github.com/infinmalum/a1o-platform/relay/model"
 )
 
 func RelayPanicRecover() gin.HandlerFunc {

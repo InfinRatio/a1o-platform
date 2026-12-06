@@ -2,9 +2,9 @@ package replicate
 
 import (
 	"encoding/json"
-	"github.com/infinmalum/a1o-platform/relay/adaptor"
-	"github.com/infinmalum/a1o-platform/relay/meta"
-	"github.com/infinmalum/a1o-platform/relay/model"
+	"github.com/InfinRatio/a1o-platform/relay/adaptor"
+	"github.com/InfinRatio/a1o-platform/relay/meta"
+	"github.com/InfinRatio/a1o-platform/relay/model"
 	"io"
 	"net/http"
 	"net/http/httptest"

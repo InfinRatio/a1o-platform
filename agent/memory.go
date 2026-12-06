@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/infinmalum/a1o-platform/model"
-	"github.com/infinmalum/norma-e/memory"
-	normatool "github.com/infinmalum/norma-e/tool"
+	"github.com/InfinRatio/a1o-platform/model"
+	"github.com/InfinRatio/norma-e/memory"
+	normatool "github.com/InfinRatio/norma-e/tool"
 )
 
 type userMemoryTool struct {

@@ -10,9 +10,9 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/InfinRatio/a1o-platform/common/client"
+	"github.com/InfinRatio/a1o-platform/relay/channeltype"
 	"github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream"
-	"github.com/infinmalum/a1o-platform/common/client"
-	"github.com/infinmalum/a1o-platform/relay/channeltype"
 )
 
 // Converse provides the common native Bedrock inference protocol for models

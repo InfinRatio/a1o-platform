@@ -5,8 +5,8 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/InfinRatio/a1o-platform/common"
 	"github.com/gin-gonic/gin"
-	"github.com/infinmalum/a1o-platform/common"
 )
 
 func GzipDecodeMiddleware() gin.HandlerFunc {

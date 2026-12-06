@@ -4,9 +4,9 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/infinmalum/a1o-platform/common/logger"
-	"github.com/infinmalum/a1o-platform/model"
-	"github.com/infinmalum/a1o-platform/relay/native"
+	"github.com/InfinRatio/a1o-platform/common/logger"
+	"github.com/InfinRatio/a1o-platform/model"
+	"github.com/InfinRatio/a1o-platform/relay/native"
 )
 
 // AdapterResult describes one provider-specific attempt. Legacy provider

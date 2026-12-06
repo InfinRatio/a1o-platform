@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/InfinRatio/a1o-platform/common/ctxkey"
+	"github.com/InfinRatio/a1o-platform/model"
 	"github.com/gin-gonic/gin"
-	"github.com/infinmalum/a1o-platform/common/ctxkey"
-	"github.com/infinmalum/a1o-platform/model"
 )
 
 // PlaygroundRelay runs after UserAuth on the fixed Playground aliases only.

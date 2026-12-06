@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/infinmalum/a1o-platform/common/logger"
-	"github.com/infinmalum/a1o-platform/common/random"
+	"github.com/InfinRatio/a1o-platform/common/logger"
+	"github.com/InfinRatio/a1o-platform/common/random"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )

@@ -6,12 +6,12 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/InfinRatio/a1o-platform/common/client"
+	"github.com/InfinRatio/a1o-platform/relay/channeltype"
+	"github.com/InfinRatio/a1o-platform/relay/ginmeta"
+	relaymodel "github.com/InfinRatio/a1o-platform/relay/model"
+	"github.com/InfinRatio/a1o-platform/relay/native"
 	"github.com/gin-gonic/gin"
-	"github.com/infinmalum/a1o-platform/common/client"
-	"github.com/infinmalum/a1o-platform/relay/channeltype"
-	"github.com/infinmalum/a1o-platform/relay/ginmeta"
-	relaymodel "github.com/infinmalum/a1o-platform/relay/model"
-	"github.com/infinmalum/a1o-platform/relay/native"
 )
 
 // RelayProxy forwards an admin-only request to the target path on the

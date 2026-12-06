@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/infinmalum/a1o-platform/relay/native"
+	"github.com/InfinRatio/a1o-platform/relay/native"
 )
 
 // providerMetadata is the opaque carry channel for upstream envelope fields a

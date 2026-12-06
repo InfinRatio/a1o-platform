@@ -6,9 +6,9 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/InfinRatio/a1o-platform/common"
+	"github.com/InfinRatio/a1o-platform/common/config"
 	"github.com/redis/go-redis/v9"
-	"github.com/infinmalum/a1o-platform/common"
-	"github.com/infinmalum/a1o-platform/common/config"
 	"github.com/stretchr/testify/require"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"

@@ -3,8 +3,8 @@ package model
 import (
 	"time"
 
-	"github.com/infinmalum/a1o-platform/common/config"
-	"github.com/infinmalum/a1o-platform/common/logger"
+	"github.com/InfinRatio/a1o-platform/common/config"
+	"github.com/InfinRatio/a1o-platform/common/logger"
 )
 
 // Run event retention: RunEvent logs belong to their own retention policy,

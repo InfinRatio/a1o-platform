@@ -1,7 +1,7 @@
 package model
 
 import (
-	"github.com/infinmalum/a1o-platform/common/helper"
+	"github.com/InfinRatio/a1o-platform/common/helper"
 )
 
 // ToolExecution is the persisted intent of one tool call (runtime plan §4):

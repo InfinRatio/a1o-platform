@@ -11,9 +11,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/infinmalum/a1o-platform/model"
-	"github.com/infinmalum/a1o-platform/relay/billing"
-	"github.com/infinmalum/a1o-platform/relay/channeltype"
+	"github.com/InfinRatio/a1o-platform/model"
+	"github.com/InfinRatio/a1o-platform/relay/billing"
+	"github.com/InfinRatio/a1o-platform/relay/channeltype"
 )
 
 func TestChatStreamDropUsesGatewaySettlement(t *testing.T) {

@@ -3,7 +3,7 @@ package openai
 import (
 	"testing"
 
-	"github.com/infinmalum/a1o-platform/relay/channeltype"
+	"github.com/InfinRatio/a1o-platform/relay/channeltype"
 )
 
 // TestGetFullRequestURL pins the base URL joining rule: an admin-supplied

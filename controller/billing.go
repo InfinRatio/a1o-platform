@@ -1,11 +1,11 @@
 package controller
 
 import (
+	"github.com/InfinRatio/a1o-platform/common/config"
+	"github.com/InfinRatio/a1o-platform/common/ctxkey"
+	"github.com/InfinRatio/a1o-platform/model"
+	relaymodel "github.com/InfinRatio/a1o-platform/relay/model"
 	"github.com/gin-gonic/gin"
-	"github.com/infinmalum/a1o-platform/common/config"
-	"github.com/infinmalum/a1o-platform/common/ctxkey"
-	"github.com/infinmalum/a1o-platform/model"
-	relaymodel "github.com/infinmalum/a1o-platform/relay/model"
 )
 
 func GetSubscription(c *gin.Context) {

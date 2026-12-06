@@ -8,10 +8,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/infinmalum/a1o-platform/common"
-	"github.com/infinmalum/a1o-platform/common/config"
-	"github.com/infinmalum/a1o-platform/common/helper"
-	"github.com/infinmalum/a1o-platform/common/logger"
+	"github.com/InfinRatio/a1o-platform/common"
+	"github.com/InfinRatio/a1o-platform/common/config"
+	"github.com/InfinRatio/a1o-platform/common/helper"
+	"github.com/InfinRatio/a1o-platform/common/logger"
 	"gorm.io/gorm"
 )
 

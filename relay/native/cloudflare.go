@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/infinmalum/a1o-platform/relay/sse"
+	"github.com/InfinRatio/a1o-platform/relay/sse"
 )
 
 // Workers AI Run is a provider protocol: the model is in the URL, embeddings

@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/infinmalum/norma-e/llm"
-	normatool "github.com/infinmalum/norma-e/tool"
+	"github.com/InfinRatio/norma-e/llm"
+	normatool "github.com/InfinRatio/norma-e/tool"
 
-	"github.com/infinmalum/a1o-platform/model"
+	"github.com/InfinRatio/a1o-platform/model"
 )
 
 // toolRequest is a model-initiated invocation with raw JSON arguments.

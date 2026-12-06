@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/InfinRatio/a1o-platform/common/ctxkey"
+	"github.com/InfinRatio/a1o-platform/model"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
-	"github.com/infinmalum/a1o-platform/common/ctxkey"
-	"github.com/infinmalum/a1o-platform/model"
 	"github.com/stretchr/testify/require"
 )
 

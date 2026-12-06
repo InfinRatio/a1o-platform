@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/infinmalum/a1o-platform/common/config"
-	"github.com/infinmalum/a1o-platform/common/i18n"
-	"github.com/infinmalum/a1o-platform/model"
+	"github.com/InfinRatio/a1o-platform/common/config"
+	"github.com/InfinRatio/a1o-platform/common/i18n"
+	"github.com/InfinRatio/a1o-platform/model"
 
 	"github.com/gin-gonic/gin"
 )

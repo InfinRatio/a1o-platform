@@ -3,8 +3,8 @@ package middleware
 import (
 	"fmt"
 
+	"github.com/InfinRatio/a1o-platform/common/helper"
 	"github.com/gin-gonic/gin"
-	"github.com/infinmalum/a1o-platform/common/helper"
 )
 
 func SetUpLogger(server *gin.Engine) {

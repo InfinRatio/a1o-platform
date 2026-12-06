@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/InfinRatio/a1o-platform/common/ctxkey"
 	"github.com/gin-gonic/gin"
-	"github.com/infinmalum/a1o-platform/common/ctxkey"
 )
 
 // MaxRequestBodySize bounds how much of a request body the gateway buffers,

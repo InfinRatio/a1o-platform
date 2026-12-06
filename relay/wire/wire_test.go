@@ -2,8 +2,8 @@ package wire
 
 import (
 	"encoding/json"
-	"github.com/infinmalum/a1o-platform/relay/native"
-	"github.com/infinmalum/a1o-platform/relay/sse"
+	"github.com/InfinRatio/a1o-platform/relay/native"
+	"github.com/InfinRatio/a1o-platform/relay/sse"
 	"net/http/httptest"
 	"strings"
 	"testing"

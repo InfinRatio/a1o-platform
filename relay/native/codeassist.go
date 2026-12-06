@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/infinmalum/a1o-platform/relay/sse"
+	"github.com/InfinRatio/a1o-platform/relay/sse"
 )
 
 // prepareCodeAssistBody wraps a Gemini generateContent payload into the Code

@@ -8,8 +8,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/InfinRatio/a1o-platform/common"
 	"github.com/gin-gonic/gin"
-	"github.com/infinmalum/a1o-platform/common"
 )
 
 func gzipped(t *testing.T, payload []byte) []byte {

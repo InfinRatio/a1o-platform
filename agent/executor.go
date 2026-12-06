@@ -8,12 +8,12 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/infinmalum/a1o-platform/common/config"
-	"github.com/infinmalum/a1o-platform/common/logger"
-	"github.com/infinmalum/a1o-platform/model"
-	"github.com/infinmalum/a1o-platform/relay/billing"
-	"github.com/infinmalum/a1o-platform/relay/lifecycle"
-	"github.com/infinmalum/a1o-platform/relay/native"
+	"github.com/InfinRatio/a1o-platform/common/config"
+	"github.com/InfinRatio/a1o-platform/common/logger"
+	"github.com/InfinRatio/a1o-platform/model"
+	"github.com/InfinRatio/a1o-platform/relay/billing"
+	"github.com/InfinRatio/a1o-platform/relay/lifecycle"
+	"github.com/InfinRatio/a1o-platform/relay/native"
 )
 
 // ModelExecutor drives one billed model call: standard Items in, native

@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/infinmalum/a1o-platform/relay/native"
+	"github.com/InfinRatio/a1o-platform/relay/native"
 )
 
 // geminiStreamEvent holds the converted view of one streaming

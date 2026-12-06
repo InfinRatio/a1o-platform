@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/infinmalum/a1o-platform/common/logger"
+	"github.com/InfinRatio/a1o-platform/common/logger"
 )
 
 // CredentialSealer seals credential material for storage. relay/credential

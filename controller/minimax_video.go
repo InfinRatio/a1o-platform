@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/infinmalum/a1o-platform/model"
-	"github.com/infinmalum/a1o-platform/relay/channeltype"
+	"github.com/InfinRatio/a1o-platform/model"
+	"github.com/InfinRatio/a1o-platform/relay/channeltype"
 )
 
 const miniMaxVideoModel = "MiniMax-H3"

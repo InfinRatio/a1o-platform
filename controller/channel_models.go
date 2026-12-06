@@ -16,10 +16,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/infinmalum/a1o-platform/common/client"
-	"github.com/infinmalum/a1o-platform/model"
-	billingratio "github.com/infinmalum/a1o-platform/relay/billing/ratio"
-	"github.com/infinmalum/a1o-platform/relay/channeltype"
+	"github.com/InfinRatio/a1o-platform/common/client"
+	"github.com/InfinRatio/a1o-platform/model"
+	billingratio "github.com/InfinRatio/a1o-platform/relay/billing/ratio"
+	"github.com/InfinRatio/a1o-platform/relay/channeltype"
 )
 
 // upstreamModelClient connects only to public addresses: the fetch endpoint

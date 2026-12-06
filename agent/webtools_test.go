@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/infinmalum/a1o-platform/common/config"
-	"github.com/infinmalum/a1o-platform/model"
-	"github.com/infinmalum/a1o-platform/relay/billing/ratio"
+	"github.com/InfinRatio/a1o-platform/common/config"
+	"github.com/InfinRatio/a1o-platform/model"
+	"github.com/InfinRatio/a1o-platform/relay/billing/ratio"
 )
 
 func setWebTools(t *testing.T, enabled bool) {

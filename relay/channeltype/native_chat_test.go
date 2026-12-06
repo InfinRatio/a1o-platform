@@ -3,8 +3,8 @@ package channeltype
 import (
 	"testing"
 
-	"github.com/infinmalum/a1o-platform/relay/apitype"
-	"github.com/infinmalum/a1o-platform/relay/relaymode"
+	"github.com/InfinRatio/a1o-platform/relay/apitype"
+	"github.com/InfinRatio/a1o-platform/relay/relaymode"
 )
 
 // nativeChatWhitelist is pinned literally so NativeChatCompatible can never

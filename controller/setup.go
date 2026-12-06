@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/infinmalum/a1o-platform/common"
-	"github.com/infinmalum/a1o-platform/model"
+	"github.com/InfinRatio/a1o-platform/common"
+	"github.com/InfinRatio/a1o-platform/model"
 
 	"github.com/gin-gonic/gin"
 )

@@ -15,12 +15,12 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
-	"github.com/infinmalum/a1o-platform/common"
-	"github.com/infinmalum/a1o-platform/common/config"
-	"github.com/infinmalum/a1o-platform/model"
-	billingratio "github.com/infinmalum/a1o-platform/relay/billing/ratio"
-	"github.com/infinmalum/a1o-platform/relay/channeltype"
-	"github.com/infinmalum/a1o-platform/relay/native"
+	"github.com/InfinRatio/a1o-platform/common"
+	"github.com/InfinRatio/a1o-platform/common/config"
+	"github.com/InfinRatio/a1o-platform/model"
+	billingratio "github.com/InfinRatio/a1o-platform/relay/billing/ratio"
+	"github.com/InfinRatio/a1o-platform/relay/channeltype"
+	"github.com/InfinRatio/a1o-platform/relay/native"
 )
 
 // setupExecutorDB mirrors the chat integration fixture: real channel selection

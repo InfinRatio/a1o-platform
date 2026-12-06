@@ -3,7 +3,7 @@ package model
 import (
 	"testing"
 
-	"github.com/infinmalum/a1o-platform/common/config"
+	"github.com/InfinRatio/a1o-platform/common/config"
 	"github.com/stretchr/testify/require"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"

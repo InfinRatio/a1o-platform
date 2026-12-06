@@ -7,13 +7,13 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/infinmalum/a1o-platform/common/config"
-	"github.com/infinmalum/a1o-platform/common/helper"
-	"github.com/infinmalum/a1o-platform/relay/adaptor"
-	"github.com/infinmalum/a1o-platform/relay/adaptor/openai"
-	"github.com/infinmalum/a1o-platform/relay/meta"
-	"github.com/infinmalum/a1o-platform/relay/model"
-	"github.com/infinmalum/a1o-platform/relay/relaymode"
+	"github.com/InfinRatio/a1o-platform/common/config"
+	"github.com/InfinRatio/a1o-platform/common/helper"
+	"github.com/InfinRatio/a1o-platform/relay/adaptor"
+	"github.com/InfinRatio/a1o-platform/relay/adaptor/openai"
+	"github.com/InfinRatio/a1o-platform/relay/meta"
+	"github.com/InfinRatio/a1o-platform/relay/model"
+	"github.com/InfinRatio/a1o-platform/relay/relaymode"
 )
 
 type Adaptor struct {

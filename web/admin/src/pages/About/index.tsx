@@ -37,8 +37,8 @@ const About = () => {
         <Card title={t('about.title')}>
           <p>{t('about.description')}</p>
           {t('about.repository')}
-          <a href='https://github.com/infinmalum/a1o-platform'>
-            https://github.com/infinmalum/a1o-platform
+          <a href='https://github.com/InfinRatio/a1o-platform'>
+            https://github.com/InfinRatio/a1o-platform
           </a>
         </Card>
       ) : about.startsWith('https://') ? (

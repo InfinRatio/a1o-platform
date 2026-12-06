@@ -45,7 +45,7 @@ jobs:
       - name: Build Backend
         run: |
           go mod download
-          go build -ldflags "-X 'github.com/infinmalum/a1o-platform/common.Version=$(git describe --tags)'" -o a1o-platform-macos
+          go build -ldflags "-X 'github.com/InfinRatio/a1o-platform/common.Version=$(git describe --tags)'" -o a1o-platform-macos
       - name: Release
         uses: softprops/action-gh-release@v1
         if: startsWith(github.ref, 'refs/tags/')

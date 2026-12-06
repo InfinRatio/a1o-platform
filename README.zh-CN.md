@@ -5,7 +5,8 @@
 
   **一个平台原生支持 OpenAI、Anthropic、Gemini 三种协议，连接所有模型服务商。**
 
-  [![CI](https://github.com/infinmalum/a1o-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/infinmalum/a1o-platform/actions/workflows/ci.yml)
+  [![CI](https://github.com/InfinRatio/a1o-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/InfinRatio/a1o-platform/actions/workflows/ci.yml)
+  [![Release](https://img.shields.io/github/v/release/InfinRatio/a1o-platform?include_prereleases)](https://github.com/InfinRatio/a1o-platform/releases)
   [![License](https://img.shields.io/badge/License-AGPL_v3.0-blue.svg)](LICENSE)
   ![Go](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)
   ![Node.js](https://img.shields.io/badge/Node.js-24-339933?logo=nodedotjs&logoColor=white)
@@ -25,7 +26,7 @@ A1O Platform 是一个独立维护的 AI 网关，最初派生自 [One API](http
 - 🔌 **四种原生 API 协议** —— OpenAI Chat Completions、OpenAI Responses（支持可查询、可取消的后台任务）、Anthropic Messages、Gemini `generateContent`，同一个令牌还能调用 embeddings、图像、音频和内容审核接口。
 - 🌉 **跨协议桥接** —— 请求与响应会在客户端协议和上游协议之间自动转换，流式同样支持：OpenAI 客户端可以打到 Anthropic、Gemini、Responses 上游，Anthropic 客户端可以打到 OpenAI chat 和 Gemini 上游。
 - 🔀 **智能路由** —— 渠道负载均衡、模型映射、分组倍率、OAuth 连接的订阅账号（ChatGPT 套餐、Claude Code、Gemini CLI）、订阅优先的路由策略，以及首字节返回前的自动重试。
-- 🤖 **内置 chat 运行时** —— Chat 和 Work 共用 [Norma](https://github.com/infinmalum/norma-e) 工具循环，支持持久会话、沙箱化的 Python/Node 代码执行（rlimits 资源限制 + 网络隔离），以及 MCP（Model Context Protocol）工具服务器。
+- 🤖 **内置 chat 运行时** —— Chat 和 Work 共用 [Norma v0.8.0](https://github.com/InfinRatio/norma-e/releases/tag/v0.8.0) 工具循环，支持持久会话、沙箱化的 Python/Node 代码执行（rlimits 资源限制 + 网络隔离），以及 MCP（Model Context Protocol）工具服务器。
 - 🧮 **额度与计费** —— 令牌额度、用量日志、兑换码、充值，每个请求都按倍率精确结算。
 - 🖥️ **双前端** —— `/` 的 Studio 提供聊天与多协议 Playground、后台任务、智能体广场、私有资料库，以及图像、视频和音频工具。`/admin/` 的控制台管理渠道、上游账号、用户、令牌、日志和设置。
 - 💾 **灵活存储** —— Docker Compose 默认使用 PostgreSQL，也支持 SQLite 和 MySQL；缓存与同步可配合 Redis；支持 master/slave 多节点部署。
@@ -63,7 +64,7 @@ Studio 顶栏提供 10 种界面语言，阿拉伯语和波斯语支持从右到
 新部署请在已安装 Docker Compose 和 OpenSSL 的环境中运行以下命令。
 
 ```sh
-git clone https://github.com/infinmalum/a1o-platform.git
+git clone https://github.com/InfinRatio/a1o-platform.git
 cd a1o-platform
 umask 077
 cp .env.example .env
@@ -149,7 +150,7 @@ curl http://localhost:3000/v1/chat/completions \
 - 修改前端时，运行对应应用的 `npm run typecheck --prefix web/studio` 或 `npm run typecheck --prefix web/admin`。编译包含最新前端资源的 Go 程序前，先构建两个应用。
 - 修改后端时，运行 `go test ./...`。
 
-请在[本仓库的 issue 列表](https://github.com/infinmalum/a1o-platform/issues)反馈问题与改动。
+请在[本仓库的 issue 列表](https://github.com/InfinRatio/a1o-platform/issues)反馈问题与改动。
 
 ## 来源与许可证
 

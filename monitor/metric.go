@@ -1,6 +1,6 @@
 package monitor
 
-import "github.com/infinmalum/a1o-platform/common/config"
+import "github.com/InfinRatio/a1o-platform/common/config"
 
 type channelMetric struct {
 	channelID int

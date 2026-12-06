@@ -5,8 +5,8 @@ import (
 	"errors"
 	"sync"
 
-	"github.com/infinmalum/a1o-platform/common/logger"
-	"github.com/infinmalum/a1o-platform/model"
+	"github.com/InfinRatio/a1o-platform/common/logger"
+	"github.com/InfinRatio/a1o-platform/model"
 )
 
 // Reservation is the protocol-neutral quota transaction for one upstream

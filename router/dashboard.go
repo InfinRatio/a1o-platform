@@ -1,10 +1,10 @@
 package router
 
 import (
+	"github.com/InfinRatio/a1o-platform/controller"
+	"github.com/InfinRatio/a1o-platform/middleware"
 	"github.com/gin-contrib/gzip"
 	"github.com/gin-gonic/gin"
-	"github.com/infinmalum/a1o-platform/controller"
-	"github.com/infinmalum/a1o-platform/middleware"
 )
 
 func SetDashboardRouter(router *gin.Engine) {

@@ -22,11 +22,11 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/infinmalum/a1o-platform/common/ctxkey"
-	"github.com/infinmalum/a1o-platform/model"
-	"github.com/infinmalum/a1o-platform/relay/credential"
-	"github.com/infinmalum/a1o-platform/relay/upstream"
-	"github.com/infinmalum/a1o-platform/relay/upstream/openai"
+	"github.com/InfinRatio/a1o-platform/common/ctxkey"
+	"github.com/InfinRatio/a1o-platform/model"
+	"github.com/InfinRatio/a1o-platform/relay/credential"
+	"github.com/InfinRatio/a1o-platform/relay/upstream"
+	"github.com/InfinRatio/a1o-platform/relay/upstream/openai"
 )
 
 const (
@@ -37,11 +37,11 @@ const (
 // upstreamOAuthSession keeps one pending authorization across the browser
 // round trip.
 type upstreamOAuthSession struct {
-	ID             string
-	Session        upstream.ConnectorSession
-	Profile        string
-	AccountID      int // reconnect target; 0 creates a new account
-	ExpiresAt      time.Time
+	ID        string
+	Session   upstream.ConnectorSession
+	Profile   string
+	AccountID int // reconnect target; 0 creates a new account
+	ExpiresAt time.Time
 }
 
 // upstreamOAuthSessionStore keeps pending authorization sessions in memory.

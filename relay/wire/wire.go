@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/infinmalum/a1o-platform/common"
-	"github.com/infinmalum/a1o-platform/relay/native"
+	"github.com/InfinRatio/a1o-platform/common"
+	"github.com/InfinRatio/a1o-platform/relay/native"
 )
 
 // The client-wire writers shared by the provider adapters: the adapters

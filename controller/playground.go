@@ -4,9 +4,9 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/InfinRatio/a1o-platform/common/ctxkey"
+	"github.com/InfinRatio/a1o-platform/model"
 	"github.com/gin-gonic/gin"
-	"github.com/infinmalum/a1o-platform/common/ctxkey"
-	"github.com/infinmalum/a1o-platform/model"
 )
 
 func GetPlaygroundUsage(c *gin.Context) {

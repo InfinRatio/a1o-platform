@@ -1,8 +1,8 @@
 package controller
 
 import (
+	billingratio "github.com/InfinRatio/a1o-platform/relay/billing/ratio"
 	"github.com/gin-gonic/gin"
-	billingratio "github.com/infinmalum/a1o-platform/relay/billing/ratio"
 	"net/http"
 )
 

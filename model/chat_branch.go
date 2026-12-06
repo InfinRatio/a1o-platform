@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/infinmalum/a1o-platform/common/helper"
+	"github.com/InfinRatio/a1o-platform/common/helper"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )

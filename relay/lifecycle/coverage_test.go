@@ -3,11 +3,11 @@ package lifecycle
 import (
 	"testing"
 
-	"github.com/infinmalum/a1o-platform/relay"
-	"github.com/infinmalum/a1o-platform/relay/adaptor"
-	"github.com/infinmalum/a1o-platform/relay/bridge"
-	"github.com/infinmalum/a1o-platform/relay/channeltype"
-	"github.com/infinmalum/a1o-platform/relay/native"
+	"github.com/InfinRatio/a1o-platform/relay"
+	"github.com/InfinRatio/a1o-platform/relay/adaptor"
+	"github.com/InfinRatio/a1o-platform/relay/bridge"
+	"github.com/InfinRatio/a1o-platform/relay/channeltype"
+	"github.com/InfinRatio/a1o-platform/relay/native"
 )
 
 // TestThreeEndpointKindCoverage locks the full-coverage matrix the three

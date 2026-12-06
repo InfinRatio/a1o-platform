@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/infinmalum/norma-e/memory"
-	"github.com/infinmalum/a1o-platform/common/config"
+	"github.com/InfinRatio/a1o-platform/common/config"
+	"github.com/InfinRatio/norma-e/memory"
 	"gorm.io/gorm"
 )
 

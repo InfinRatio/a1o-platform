@@ -8,15 +8,15 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/infinmalum/norma-e/llm"
-	"github.com/infinmalum/norma-e/permission"
-	"github.com/infinmalum/norma-e/subagent"
-	normatool "github.com/infinmalum/norma-e/tool"
+	"github.com/InfinRatio/norma-e/llm"
+	"github.com/InfinRatio/norma-e/permission"
+	"github.com/InfinRatio/norma-e/subagent"
+	normatool "github.com/InfinRatio/norma-e/tool"
 
-	"github.com/infinmalum/a1o-platform/common/config"
-	"github.com/infinmalum/a1o-platform/common/logger"
-	"github.com/infinmalum/a1o-platform/model"
-	"github.com/infinmalum/a1o-platform/relay/native"
+	"github.com/InfinRatio/a1o-platform/common/config"
+	"github.com/InfinRatio/a1o-platform/common/logger"
+	"github.com/InfinRatio/a1o-platform/model"
+	"github.com/InfinRatio/a1o-platform/relay/native"
 )
 
 // relayProvider adapts the host's ModelInvoker to Norma's llm.Provider so a

@@ -3,7 +3,7 @@ package network
 import (
 	"context"
 	"fmt"
-	"github.com/infinmalum/a1o-platform/common/logger"
+	"github.com/InfinRatio/a1o-platform/common/logger"
 	"net"
 	"strings"
 )

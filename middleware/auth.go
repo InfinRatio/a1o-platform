@@ -6,12 +6,12 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/InfinRatio/a1o-platform/common/blacklist"
+	"github.com/InfinRatio/a1o-platform/common/ctxkey"
+	"github.com/InfinRatio/a1o-platform/common/network"
+	"github.com/InfinRatio/a1o-platform/model"
 	"github.com/gin-contrib/sessions"
 	"github.com/gin-gonic/gin"
-	"github.com/infinmalum/a1o-platform/common/blacklist"
-	"github.com/infinmalum/a1o-platform/common/ctxkey"
-	"github.com/infinmalum/a1o-platform/common/network"
-	"github.com/infinmalum/a1o-platform/model"
 	"gorm.io/gorm"
 )
 

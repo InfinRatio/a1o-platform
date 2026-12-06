@@ -5,7 +5,8 @@
 
   **Шлюз для моделей ИИ с поддержкой API OpenAI, Anthropic и Gemini.**
 
-  [![CI](https://github.com/infinmalum/a1o-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/infinmalum/a1o-platform/actions/workflows/ci.yml)
+  [![CI](https://github.com/InfinRatio/a1o-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/InfinRatio/a1o-platform/actions/workflows/ci.yml)
+  [![Release](https://img.shields.io/github/v/release/InfinRatio/a1o-platform?include_prereleases)](https://github.com/InfinRatio/a1o-platform/releases)
   [![License](https://img.shields.io/badge/License-AGPL_v3.0-blue.svg)](LICENSE)
   ![Go](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)
   ![Node.js](https://img.shields.io/badge/Node.js-24-339933?logo=nodedotjs&logoColor=white)
@@ -25,7 +26,7 @@ A1O Platform — независимо поддерживаемый шлюз дл
 - 🔌 **Четыре нативных формата API** — OpenAI Chat Completions, OpenAI Responses (с возможностью проверять состояние и отменять фоновые задачи), Anthropic Messages и Gemini `generateContent`. Тот же токен подходит для API эмбеддингов, изображений, аудио и модерации.
 - 🌉 **Преобразование протоколов** — шлюз преобразует запросы и ответы, включая потоковую передачу. Клиент OpenAI может обращаться к каналам Anthropic, Gemini и Responses, а клиент Anthropic — к каналам OpenAI Chat и Gemini.
 - 🔀 **Маршрутизация запросов** — балансировка нагрузки между каналами, сопоставление имён моделей, коэффициенты для групп, подключение аккаунтов подписки через OAuth (ChatGPT, Claude Code, Gemini CLI), приоритет таких аккаунтов в правилах маршрутизации и автоматические повторы до отправки первого байта клиенту.
-- 🤖 **Встроенная среда для диалогов** — Chat и Work используют общий цикл вызова инструментов [Norma](https://github.com/infinmalum/norma-e). Поддерживаются сохраняемые сеансы, изолированное выполнение кода Python и Node (ограничения ресурсов rlimits и сетевая изоляция), а также серверы инструментов MCP (Model Context Protocol).
+- 🤖 **Встроенная среда для диалогов** — Chat и Work используют общий цикл вызова инструментов [Norma v0.8.0](https://github.com/InfinRatio/norma-e/releases/tag/v0.8.0). Поддерживаются сохраняемые сеансы, изолированное выполнение кода Python и Node (ограничения ресурсов rlimits и сетевая изоляция), а также серверы инструментов MCP (Model Context Protocol).
 - 🧮 **Квоты и оплата** — квоты для отдельных токенов, журналы использования, коды пополнения, пополнение баланса и расчёт стоимости каждого запроса по настроенным тарифам.
 - 🖥️ **Веб-интерфейсы** — в Studio по адресу `/` доступны Chat с многопротокольным Playground, фоновые задачи Work, каталог агентов, закрытые библиотеки документов и инструменты для изображений, видео и аудио. В консоли `/admin/` можно управлять каналами, аккаунтами поставщиков, пользователями, токенами, журналами и настройками.
 - 💾 **Гибкое хранение** — PostgreSQL по умолчанию в Docker Compose, с поддержкой SQLite и MySQL, Redis для кэша и синхронизации. Можно развернуть основной и дополнительные узлы.
@@ -60,7 +61,7 @@ A1O Platform — независимо поддерживаемый шлюз дл
 Для новой установки выполните следующие команды в среде с Docker Compose и OpenSSL.
 
 ```sh
-git clone https://github.com/infinmalum/a1o-platform.git
+git clone https://github.com/InfinRatio/a1o-platform.git
 cd a1o-platform
 umask 077
 cp .env.example .env
@@ -139,7 +140,7 @@ curl http://localhost:3000/v1/chat/completions \
 - Проверьте типы для изменённого интерфейса командой `npm run typecheck --prefix web/studio` или `npm run typecheck --prefix web/admin`. Чтобы включить актуальные ресурсы в бинарный файл, сначала пересоберите оба приложения.
 - При изменениях на сервере запустите `go test ./...`.
 
-Сообщайте об ошибках и предлагайте изменения в [трекере этого репозитория](https://github.com/infinmalum/a1o-platform/issues).
+Сообщайте об ошибках и предлагайте изменения в [трекере этого репозитория](https://github.com/InfinRatio/a1o-platform/issues).
 
 ## Происхождение и лицензии
 

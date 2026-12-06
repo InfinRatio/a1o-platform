@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/infinmalum/a1o-platform/relay/native"
+	"github.com/InfinRatio/a1o-platform/relay/native"
 )
 
 // TestResponsesChatConverter covers the Responses→Chat direct pair: request

@@ -3,7 +3,7 @@ package controller
 import (
 	"testing"
 
-	"github.com/infinmalum/a1o-platform/model"
+	"github.com/InfinRatio/a1o-platform/model"
 )
 
 func TestFilterSkillsInAgentScope(t *testing.T) {

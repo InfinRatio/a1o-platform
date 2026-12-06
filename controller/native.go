@@ -7,15 +7,15 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/InfinRatio/a1o-platform/common"
+	"github.com/InfinRatio/a1o-platform/common/config"
+	"github.com/InfinRatio/a1o-platform/common/ctxkey"
+	"github.com/InfinRatio/a1o-platform/relay/channeltype"
+	relaycontroller "github.com/InfinRatio/a1o-platform/relay/controller"
+	"github.com/InfinRatio/a1o-platform/relay/ginmeta"
+	"github.com/InfinRatio/a1o-platform/relay/lifecycle"
+	"github.com/InfinRatio/a1o-platform/relay/native"
 	"github.com/gin-gonic/gin"
-	"github.com/infinmalum/a1o-platform/common"
-	"github.com/infinmalum/a1o-platform/common/config"
-	"github.com/infinmalum/a1o-platform/common/ctxkey"
-	"github.com/infinmalum/a1o-platform/relay/channeltype"
-	relaycontroller "github.com/infinmalum/a1o-platform/relay/controller"
-	"github.com/infinmalum/a1o-platform/relay/ginmeta"
-	"github.com/infinmalum/a1o-platform/relay/lifecycle"
-	"github.com/infinmalum/a1o-platform/relay/native"
 )
 
 type nativeInput struct {

@@ -10,11 +10,11 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/infinmalum/a1o-platform/common/client"
-	"github.com/infinmalum/a1o-platform/common/config"
-	"github.com/infinmalum/a1o-platform/model"
-	"github.com/infinmalum/a1o-platform/monitor"
-	"github.com/infinmalum/a1o-platform/relay/channeltype"
+	"github.com/InfinRatio/a1o-platform/common/client"
+	"github.com/InfinRatio/a1o-platform/common/config"
+	"github.com/InfinRatio/a1o-platform/model"
+	"github.com/InfinRatio/a1o-platform/monitor"
+	"github.com/InfinRatio/a1o-platform/relay/channeltype"
 
 	"github.com/gin-gonic/gin"
 )

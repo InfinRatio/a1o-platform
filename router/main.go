@@ -3,9 +3,9 @@ package router
 import (
 	"embed"
 	"fmt"
+	"github.com/InfinRatio/a1o-platform/common/config"
+	"github.com/InfinRatio/a1o-platform/common/logger"
 	"github.com/gin-gonic/gin"
-	"github.com/infinmalum/a1o-platform/common/config"
-	"github.com/infinmalum/a1o-platform/common/logger"
 	"net/http"
 	"os"
 	"strings"

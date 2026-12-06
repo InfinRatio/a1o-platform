@@ -3,7 +3,7 @@ package image
 import (
 	"bytes"
 	"encoding/base64"
-	"github.com/infinmalum/a1o-platform/common/client"
+	"github.com/InfinRatio/a1o-platform/common/client"
 	"image"
 	_ "image/gif"
 	_ "image/jpeg"

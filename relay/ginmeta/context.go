@@ -4,12 +4,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/InfinRatio/a1o-platform/common/ctxkey"
+	"github.com/InfinRatio/a1o-platform/model"
+	"github.com/InfinRatio/a1o-platform/relay/channeltype"
+	"github.com/InfinRatio/a1o-platform/relay/meta"
+	"github.com/InfinRatio/a1o-platform/relay/relaymode"
 	"github.com/gin-gonic/gin"
-	"github.com/infinmalum/a1o-platform/common/ctxkey"
-	"github.com/infinmalum/a1o-platform/model"
-	"github.com/infinmalum/a1o-platform/relay/channeltype"
-	"github.com/infinmalum/a1o-platform/relay/meta"
-	"github.com/infinmalum/a1o-platform/relay/relaymode"
 )
 
 // Get is the Gin edge for the protocol-neutral request metadata shared by

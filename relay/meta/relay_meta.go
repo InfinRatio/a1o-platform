@@ -3,8 +3,8 @@ package meta
 import (
 	"time"
 
-	"github.com/infinmalum/a1o-platform/model"
-	"github.com/infinmalum/a1o-platform/relay/native"
+	"github.com/InfinRatio/a1o-platform/model"
+	"github.com/InfinRatio/a1o-platform/relay/native"
 )
 
 type Meta struct {

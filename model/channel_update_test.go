@@ -7,7 +7,7 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
-	"github.com/infinmalum/a1o-platform/common"
+	"github.com/InfinRatio/a1o-platform/common"
 )
 
 func setupChannelUpdateTest(t *testing.T) *gorm.DB {

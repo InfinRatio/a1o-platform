@@ -2,12 +2,12 @@ package router
 
 import (
 	"embed"
+	"github.com/InfinRatio/a1o-platform/common"
+	"github.com/InfinRatio/a1o-platform/controller"
+	"github.com/InfinRatio/a1o-platform/middleware"
 	"github.com/gin-contrib/gzip"
 	"github.com/gin-contrib/static"
 	"github.com/gin-gonic/gin"
-	"github.com/infinmalum/a1o-platform/common"
-	"github.com/infinmalum/a1o-platform/controller"
-	"github.com/infinmalum/a1o-platform/middleware"
 	"net/http"
 	"strings"
 )

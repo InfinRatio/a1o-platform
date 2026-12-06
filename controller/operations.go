@@ -11,15 +11,15 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/InfinRatio/a1o-platform/common"
+	"github.com/InfinRatio/a1o-platform/common/config"
+	"github.com/InfinRatio/a1o-platform/common/ctxkey"
+	"github.com/InfinRatio/a1o-platform/relay/adaptor/openai"
+	billingratio "github.com/InfinRatio/a1o-platform/relay/billing/ratio"
+	"github.com/InfinRatio/a1o-platform/relay/ginmeta"
+	"github.com/InfinRatio/a1o-platform/relay/meta"
+	"github.com/InfinRatio/a1o-platform/relay/native"
 	"github.com/gin-gonic/gin"
-	"github.com/infinmalum/a1o-platform/common"
-	"github.com/infinmalum/a1o-platform/common/config"
-	"github.com/infinmalum/a1o-platform/common/ctxkey"
-	"github.com/infinmalum/a1o-platform/relay/adaptor/openai"
-	billingratio "github.com/infinmalum/a1o-platform/relay/billing/ratio"
-	"github.com/infinmalum/a1o-platform/relay/ginmeta"
-	"github.com/infinmalum/a1o-platform/relay/meta"
-	"github.com/infinmalum/a1o-platform/relay/native"
 )
 
 // NativeOpenAIImages forwards image generation with operation-specific

@@ -18,8 +18,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/infinmalum/a1o-platform/relay/credential"
-	"github.com/infinmalum/a1o-platform/relay/upstream"
+	"github.com/InfinRatio/a1o-platform/relay/credential"
+	"github.com/InfinRatio/a1o-platform/relay/upstream"
 )
 
 // ProfileID is the upstream profile served by this package.
@@ -122,7 +122,7 @@ func (c *Client) BuildAuthorization() (*AuthorizationRequest, error) {
 		"code_challenge_method": {"S256"},
 	}
 	return &AuthorizationRequest{
-		URL: c.Endpoints.Authorize + "?" + query.Encode(),
+		URL:      c.Endpoints.Authorize + "?" + query.Encode(),
 		Verifier: verifier, State: state,
 	}, nil
 }

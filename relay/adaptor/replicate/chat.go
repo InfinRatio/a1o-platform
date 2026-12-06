@@ -8,12 +8,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/infinmalum/a1o-platform/relay/adaptor"
-	"github.com/infinmalum/a1o-platform/relay/adaptor/openai"
-	"github.com/infinmalum/a1o-platform/relay/meta"
-	"github.com/infinmalum/a1o-platform/relay/model"
-	"github.com/infinmalum/a1o-platform/relay/sse"
-	"github.com/infinmalum/a1o-platform/relay/wire"
+	"github.com/InfinRatio/a1o-platform/relay/adaptor"
+	"github.com/InfinRatio/a1o-platform/relay/adaptor/openai"
+	"github.com/InfinRatio/a1o-platform/relay/meta"
+	"github.com/InfinRatio/a1o-platform/relay/model"
+	"github.com/InfinRatio/a1o-platform/relay/sse"
+	"github.com/InfinRatio/a1o-platform/relay/wire"
 	"github.com/pkg/errors"
 )
 

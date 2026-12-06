@@ -10,14 +10,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/InfinRatio/a1o-platform/common/client"
+	"github.com/InfinRatio/a1o-platform/common/ctxkey"
+	"github.com/InfinRatio/a1o-platform/middleware"
+	"github.com/InfinRatio/a1o-platform/model"
+	billingratio "github.com/InfinRatio/a1o-platform/relay/billing/ratio"
+	"github.com/InfinRatio/a1o-platform/relay/channeltype"
+	"github.com/InfinRatio/a1o-platform/relay/lifecycle"
 	"github.com/gin-gonic/gin"
-	"github.com/infinmalum/a1o-platform/common/client"
-	"github.com/infinmalum/a1o-platform/common/ctxkey"
-	"github.com/infinmalum/a1o-platform/middleware"
-	"github.com/infinmalum/a1o-platform/model"
-	billingratio "github.com/infinmalum/a1o-platform/relay/billing/ratio"
-	"github.com/infinmalum/a1o-platform/relay/channeltype"
-	"github.com/infinmalum/a1o-platform/relay/lifecycle"
 	"github.com/stretchr/testify/require"
 )
 

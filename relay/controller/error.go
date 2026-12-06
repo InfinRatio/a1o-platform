@@ -3,8 +3,8 @@ package controller
 import (
 	"net/http"
 
-	"github.com/infinmalum/a1o-platform/relay/lifecycle"
-	"github.com/infinmalum/a1o-platform/relay/model"
+	"github.com/InfinRatio/a1o-platform/relay/lifecycle"
+	"github.com/InfinRatio/a1o-platform/relay/model"
 )
 
 func RelayErrorHandler(response *http.Response) *model.ErrorWithStatusCode {

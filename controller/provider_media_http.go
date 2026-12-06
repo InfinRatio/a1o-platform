@@ -10,7 +10,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/infinmalum/a1o-platform/common/client"
+	"github.com/InfinRatio/a1o-platform/common/client"
 )
 
 func mediaUpstream(ctx context.Context, method, base, path string, body io.Reader, headers http.Header) (*http.Response, error) {

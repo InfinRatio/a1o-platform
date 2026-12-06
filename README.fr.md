@@ -5,7 +5,8 @@
 
   **Une passerelle IA compatible avec les API OpenAI, Anthropic et Gemini.**
 
-  [![CI](https://github.com/infinmalum/a1o-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/infinmalum/a1o-platform/actions/workflows/ci.yml)
+  [![CI](https://github.com/InfinRatio/a1o-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/InfinRatio/a1o-platform/actions/workflows/ci.yml)
+  [![Release](https://img.shields.io/github/v/release/InfinRatio/a1o-platform?include_prereleases)](https://github.com/InfinRatio/a1o-platform/releases)
   [![License](https://img.shields.io/badge/License-AGPL_v3.0-blue.svg)](LICENSE)
   ![Go](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)
   ![Node.js](https://img.shields.io/badge/Node.js-24-339933?logo=nodedotjs&logoColor=white)
@@ -25,7 +26,7 @@ A1O Platform est une passerelle IA maintenue de manière indépendante, issue de
 - 🔌 **Quatre formats d’API natifs** — OpenAI Chat Completions, OpenAI Responses (avec exécutions en arrière-plan consultables et annulables), Anthropic Messages et Gemini `generateContent`. Le même jeton donne accès aux API d’embeddings, d’images, d’audio et de modération.
 - 🌉 **Conversion entre protocoles** — la passerelle convertit les requêtes et les réponses, y compris en streaming. Les clients OpenAI accèdent aux canaux Anthropic, Gemini ou Responses. Les clients Anthropic accèdent aux canaux OpenAI Chat ou Gemini.
 - 🔀 **Routage des requêtes** — répartition de la charge, correspondances entre noms de modèles, coefficients par groupe, comptes par abonnement connectés via OAuth (ChatGPT, Claude Code, Gemini CLI), priorité configurable aux abonnements et nouvelles tentatives avant le premier octet envoyé au client.
-- 🤖 **Moteur conversationnel intégré** — Chat et Work partagent la boucle d’outils de [Norma](https://github.com/infinmalum/norma-e), avec sessions persistantes, exécution de code Python et Node en environnement isolé (rlimits et isolation réseau) et serveurs d’outils MCP (Model Context Protocol).
+- 🤖 **Moteur conversationnel intégré** — Chat et Work partagent la boucle d’outils de [Norma v0.8.0](https://github.com/InfinRatio/norma-e/releases/tag/v0.8.0), avec sessions persistantes, exécution de code Python et Node en environnement isolé (rlimits et isolation réseau) et serveurs d’outils MCP (Model Context Protocol).
 - 🧮 **Quotas et facturation** — quotas par jeton, journaux d’utilisation, codes de recharge, recharges en ligne et calcul du coût de chaque requête selon les tarifs configurés.
 - 🖥️ **Interfaces Web** — Studio, à l’adresse `/`, propose Chat et son Playground multiprotocole, les tâches Work, un catalogue d’agents, des bibliothèques de documents privées et des outils d’image, de vidéo et d’audio. La console `/admin/` gère les canaux, les comptes fournisseurs, les utilisateurs, les jetons, les journaux et les paramètres.
 - 💾 **Stockage flexible** — PostgreSQL par défaut sous Docker Compose, avec prise en charge de SQLite et MySQL et Redis pour le cache et la synchronisation. Déploiement multinœud possible avec un nœud principal et des nœuds secondaires.
@@ -60,7 +61,7 @@ Les commandes par défaut compilent l’application à partir des sources. Pour 
 Pour une nouvelle installation, exécutez les commandes suivantes avec Docker Compose et OpenSSL.
 
 ```sh
-git clone https://github.com/infinmalum/a1o-platform.git
+git clone https://github.com/InfinRatio/a1o-platform.git
 cd a1o-platform
 umask 077
 cp .env.example .env
@@ -139,7 +140,7 @@ curl http://localhost:3000/v1/chat/completions \
 - Vérifiez les types de l’application modifiée avec `npm run typecheck --prefix web/studio` ou `npm run typecheck --prefix web/admin`. Reconstruisez les deux applications avant de compiler un binaire intégrant les dernières ressources.
 - Pour les modifications du serveur, lancez `go test ./...`.
 
-Signalez les problèmes et proposez des modifications dans le [suivi de ce dépôt](https://github.com/infinmalum/a1o-platform/issues).
+Signalez les problèmes et proposez des modifications dans le [suivi de ce dépôt](https://github.com/InfinRatio/a1o-platform/issues).
 
 ## Origine et licences
 

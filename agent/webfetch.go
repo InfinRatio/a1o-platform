@@ -7,7 +7,7 @@ import (
 	"net"
 	"net/url"
 
-	normatool "github.com/infinmalum/norma-e/tool"
+	normatool "github.com/InfinRatio/norma-e/tool"
 )
 
 // guardedWebFetch wraps the Norma WebFetch tool with an SSRF guard. The SDK

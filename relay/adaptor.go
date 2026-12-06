@@ -1,10 +1,10 @@
 package relay
 
 import (
-	"github.com/infinmalum/a1o-platform/relay/adaptor"
-	"github.com/infinmalum/a1o-platform/relay/adaptor/gemini"
-	"github.com/infinmalum/a1o-platform/relay/adaptor/replicate"
-	"github.com/infinmalum/a1o-platform/relay/apitype"
+	"github.com/InfinRatio/a1o-platform/relay/adaptor"
+	"github.com/InfinRatio/a1o-platform/relay/adaptor/gemini"
+	"github.com/InfinRatio/a1o-platform/relay/adaptor/replicate"
+	"github.com/InfinRatio/a1o-platform/relay/apitype"
 )
 
 // GetAdaptor returns the per-protocol adapter for an api type. The native

@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/infinmalum/a1o-platform/relay/native"
+	"github.com/InfinRatio/a1o-platform/relay/native"
 )
 
 // streamCollector is the http.ResponseWriter side of one model call: the

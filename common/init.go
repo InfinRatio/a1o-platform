@@ -3,8 +3,8 @@ package common
 import (
 	"flag"
 	"fmt"
-	"github.com/infinmalum/a1o-platform/common/config"
-	"github.com/infinmalum/a1o-platform/common/logger"
+	"github.com/InfinRatio/a1o-platform/common/config"
+	"github.com/InfinRatio/a1o-platform/common/logger"
 	"log"
 	"os"
 	"path/filepath"
@@ -20,7 +20,7 @@ var (
 func printHelp() {
 	fmt.Println("A1O Platform " + Version + " - unified AI gateway for OpenAI, Anthropic, and Gemini APIs.")
 	fmt.Println("Derived from One API. Copyright (C) 2023 JustSong. All rights reserved.")
-	fmt.Println("GitHub: https://github.com/infinmalum/a1o-platform")
+	fmt.Println("GitHub: https://github.com/InfinRatio/a1o-platform")
 	fmt.Println("Usage: a1o-platform [--port <port>] [--log-dir <log directory>] [--version] [--help]")
 }
 

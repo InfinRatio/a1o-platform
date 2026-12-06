@@ -1,6 +1,6 @@
 package channeltype
 
-import "github.com/infinmalum/a1o-platform/relay/apitype"
+import "github.com/InfinRatio/a1o-platform/relay/apitype"
 
 // ToAPIType maps a channel kind onto its wire protocol. Kinds without a case
 // fall through to OpenAI: OpenAI, Azure, and OpenRouter speak the OpenAI wire

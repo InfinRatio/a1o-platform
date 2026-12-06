@@ -18,8 +18,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/infinmalum/a1o-platform/relay/credential"
-	"github.com/infinmalum/a1o-platform/relay/upstream"
+	"github.com/InfinRatio/a1o-platform/relay/credential"
+	"github.com/InfinRatio/a1o-platform/relay/upstream"
 )
 
 // ProfileID is the upstream profile served by this package.
@@ -51,12 +51,12 @@ const (
 // Google's documented defaults; offline tests replace them with a local
 // server.
 type Endpoints struct {
-	Authorize    string
-	Token        string
-	Userinfo     string
-	CodeAssist   string
-	LoadCode     string
-	OnboardUser  string
+	Authorize   string
+	Token       string
+	Userinfo    string
+	CodeAssist  string
+	LoadCode    string
+	OnboardUser string
 }
 
 func DefaultEndpoints() Endpoints {
@@ -140,7 +140,7 @@ func (c *Client) BuildAuthorization() (*AuthorizationRequest, error) {
 		"prompt":                {"consent"},
 	}
 	return &AuthorizationRequest{
-		URL: c.Endpoints.Authorize + "?" + query.Encode(),
+		URL:      c.Endpoints.Authorize + "?" + query.Encode(),
 		Verifier: verifier, State: state,
 	}, nil
 }
@@ -300,10 +300,10 @@ func (c *Client) getJSON(ctx context.Context, endpoint, accessToken string) ([]b
 // carries; the server rejects requests without it.
 func codeAssistMetadata() map[string]any {
 	return map[string]any{
-		"ideType":             "IDE_UNSPECIFIED",
-		"platform":            "PLATFORM_UNSPECIFIED",
-		"pluginType":          "GEMINI",
-		"dupeProjectAllowed":  true,
+		"ideType":            "IDE_UNSPECIFIED",
+		"platform":           "PLATFORM_UNSPECIFIED",
+		"pluginType":         "GEMINI",
+		"dupeProjectAllowed": true,
 	}
 }
 

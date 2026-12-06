@@ -1,8 +1,8 @@
 package router
 
 import (
-	"github.com/infinmalum/a1o-platform/controller"
-	"github.com/infinmalum/a1o-platform/middleware"
+	"github.com/InfinRatio/a1o-platform/controller"
+	"github.com/InfinRatio/a1o-platform/middleware"
 
 	"github.com/gin-gonic/gin"
 )

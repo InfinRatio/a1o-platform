@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/infinmalum/a1o-platform/common"
-	"github.com/infinmalum/a1o-platform/common/config"
-	"github.com/infinmalum/a1o-platform/model"
+	"github.com/InfinRatio/a1o-platform/common"
+	"github.com/InfinRatio/a1o-platform/common/config"
+	"github.com/InfinRatio/a1o-platform/model"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )

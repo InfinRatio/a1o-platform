@@ -5,8 +5,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/infinmalum/a1o-platform/common/logger"
-	"github.com/infinmalum/a1o-platform/model"
+	"github.com/InfinRatio/a1o-platform/common/logger"
+	"github.com/InfinRatio/a1o-platform/model"
 )
 
 // Observation is one cooldown record with its account/model scope. An empty

@@ -13,13 +13,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/InfinRatio/a1o-platform/common"
+	commonclient "github.com/InfinRatio/a1o-platform/common/client"
+	"github.com/InfinRatio/a1o-platform/common/config"
+	"github.com/InfinRatio/a1o-platform/model"
+	billingratio "github.com/InfinRatio/a1o-platform/relay/billing/ratio"
+	"github.com/InfinRatio/a1o-platform/relay/channeltype"
 	"github.com/gin-gonic/gin"
-	"github.com/infinmalum/a1o-platform/common"
-	commonclient "github.com/infinmalum/a1o-platform/common/client"
-	"github.com/infinmalum/a1o-platform/common/config"
-	"github.com/infinmalum/a1o-platform/model"
-	billingratio "github.com/infinmalum/a1o-platform/relay/billing/ratio"
-	"github.com/infinmalum/a1o-platform/relay/channeltype"
 	"github.com/openai/openai-go/v3"
 	openaioption "github.com/openai/openai-go/v3/option"
 	"github.com/openai/openai-go/v3/responses"
@@ -166,8 +166,8 @@ func TestPhase5BackgroundResponsesAndOperations(t *testing.T) {
 	}))
 	defer proxyServer.Close()
 
-	responsesURL, imagesURL := responsesServer.URL + "/v1", imagesServer.URL + "/v1"
-	speechURL, transcriptionURL := speechServer.URL + "/v1", transcriptionServer.URL + "/v1"
+	responsesURL, imagesURL := responsesServer.URL+"/v1", imagesServer.URL+"/v1"
+	speechURL, transcriptionURL := speechServer.URL+"/v1", transcriptionServer.URL+"/v1"
 	proxyURL := proxyServer.URL
 	responsesMapping, speechMapping := `{"responses-sdk":"responses-upstream"}`, `{"tts-1":"phase5-tts"}`
 	var responsesChannel *model.Channel

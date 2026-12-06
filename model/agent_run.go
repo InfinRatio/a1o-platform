@@ -5,8 +5,8 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/infinmalum/a1o-platform/common/helper"
-	"github.com/infinmalum/a1o-platform/common/random"
+	"github.com/InfinRatio/a1o-platform/common/helper"
+	"github.com/InfinRatio/a1o-platform/common/random"
 )
 
 // Run lifecycle statuses. R1 exercises the queued/running/terminal subset;

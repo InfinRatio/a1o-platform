@@ -4,11 +4,11 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/InfinRatio/a1o-platform/common/ctxkey"
+	"github.com/InfinRatio/a1o-platform/common/logger"
+	"github.com/InfinRatio/a1o-platform/model"
+	billingratio "github.com/InfinRatio/a1o-platform/relay/billing/ratio"
 	"github.com/gin-gonic/gin"
-	"github.com/infinmalum/a1o-platform/common/ctxkey"
-	"github.com/infinmalum/a1o-platform/common/logger"
-	"github.com/infinmalum/a1o-platform/model"
-	billingratio "github.com/infinmalum/a1o-platform/relay/billing/ratio"
 )
 
 type catalogModel struct {

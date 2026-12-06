@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/infinmalum/a1o-platform/common/config"
+	"github.com/InfinRatio/a1o-platform/common/config"
 	"gorm.io/gorm/clause"
 )
 

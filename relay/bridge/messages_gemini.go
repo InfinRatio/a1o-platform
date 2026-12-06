@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/infinmalum/a1o-platform/common/logger"
-	"github.com/infinmalum/a1o-platform/relay/native"
+	"github.com/InfinRatio/a1o-platform/common/logger"
+	"github.com/InfinRatio/a1o-platform/relay/native"
 )
 
 // MessagesToGemini converts the Messages subset that Gemini GenerateContent

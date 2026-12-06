@@ -2,13 +2,13 @@ package controller
 
 import (
 	"fmt"
+	"github.com/InfinRatio/a1o-platform/common/config"
+	"github.com/InfinRatio/a1o-platform/common/ctxkey"
+	"github.com/InfinRatio/a1o-platform/common/helper"
+	"github.com/InfinRatio/a1o-platform/common/network"
+	"github.com/InfinRatio/a1o-platform/common/random"
+	"github.com/InfinRatio/a1o-platform/model"
 	"github.com/gin-gonic/gin"
-	"github.com/infinmalum/a1o-platform/common/config"
-	"github.com/infinmalum/a1o-platform/common/ctxkey"
-	"github.com/infinmalum/a1o-platform/common/helper"
-	"github.com/infinmalum/a1o-platform/common/network"
-	"github.com/infinmalum/a1o-platform/common/random"
-	"github.com/infinmalum/a1o-platform/model"
 	"net/http"
 	"strconv"
 )

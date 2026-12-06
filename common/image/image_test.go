@@ -11,8 +11,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/infinmalum/a1o-platform/common/client"
-	img "github.com/infinmalum/a1o-platform/common/image"
+	"github.com/InfinRatio/a1o-platform/common/client"
+	img "github.com/InfinRatio/a1o-platform/common/image"
 	"github.com/stretchr/testify/require"
 	_ "golang.org/x/image/webp"
 )

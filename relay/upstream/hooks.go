@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/infinmalum/a1o-platform/relay/credential"
+	"github.com/InfinRatio/a1o-platform/relay/credential"
 )
 
 // RequestValidator enforces a profile's capability matrix on one upstream

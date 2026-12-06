@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/infinmalum/a1o-platform/model"
-	"github.com/infinmalum/norma-e/llm"
-	sdk "github.com/infinmalum/norma-e/skill"
+	"github.com/InfinRatio/a1o-platform/model"
+	"github.com/InfinRatio/norma-e/llm"
+	sdk "github.com/InfinRatio/norma-e/skill"
 )
 
 const skillToolName = "Skill"

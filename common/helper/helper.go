@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/infinmalum/a1o-platform/common/random"
+	"github.com/InfinRatio/a1o-platform/common/random"
 )
 
 func GenRequestID() string {

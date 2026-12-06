@@ -12,13 +12,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/infinmalum/norma-e/harness"
-	"github.com/infinmalum/norma-e/llm"
-	"github.com/infinmalum/norma-e/permission"
-	normatool "github.com/infinmalum/norma-e/tool"
+	"github.com/InfinRatio/norma-e/harness"
+	"github.com/InfinRatio/norma-e/llm"
+	"github.com/InfinRatio/norma-e/permission"
+	normatool "github.com/InfinRatio/norma-e/tool"
 
-	"github.com/infinmalum/a1o-platform/common/logger"
-	"github.com/infinmalum/a1o-platform/model"
+	"github.com/InfinRatio/a1o-platform/common/logger"
+	"github.com/InfinRatio/a1o-platform/model"
 )
 
 // normaLoop delegates turn progression and tool dispatch to Norma. The host

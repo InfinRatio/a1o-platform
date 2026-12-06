@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/infinmalum/a1o-platform/relay/native"
+	"github.com/InfinRatio/a1o-platform/relay/native"
 )
 
 // StreamWriter is the destination for converted event streams. Flush is called

@@ -5,7 +5,8 @@
 
   **One platform that speaks OpenAI, Anthropic, and Gemini — for every model provider.**
 
-  [![CI](https://github.com/infinmalum/a1o-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/infinmalum/a1o-platform/actions/workflows/ci.yml)
+  [![CI](https://github.com/InfinRatio/a1o-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/InfinRatio/a1o-platform/actions/workflows/ci.yml)
+  [![Release](https://img.shields.io/github/v/release/InfinRatio/a1o-platform?include_prereleases)](https://github.com/InfinRatio/a1o-platform/releases)
   [![License](https://img.shields.io/badge/License-AGPL_v3.0-blue.svg)](LICENSE)
   ![Go](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)
   ![Node.js](https://img.shields.io/badge/Node.js-24-339933?logo=nodedotjs&logoColor=white)
@@ -25,7 +26,7 @@ A1O Platform is an independently maintained AI gateway, originally derived from 
 - 🔌 **Four native API formats** — OpenAI Chat Completions, OpenAI Responses (including background runs you can poll or cancel), Anthropic Messages, and Gemini `generateContent`, plus embeddings, images, audio, and moderations endpoints under the same token.
 - 🌉 **Cross-protocol bridging** — requests and responses are converted between client and upstream formats, streaming included: OpenAI clients reach Anthropic, Gemini, and Responses upstreams, and Anthropic clients reach OpenAI-chat and Gemini upstreams.
 - 🔀 **Smart routing** — channel load balancing, model mappings, group rates, OAuth-connected subscription accounts (ChatGPT plans, Claude Code, Gemini CLI), subscription-first routing policies, and automatic retries before the first byte reaches the client.
-- 🤖 **Built-in chat runtime** — a [Norma](https://github.com/infinmalum/norma-e) tool loop shared by Chat and Work, with persistent sessions, sandboxed Python and Node code execution (rlimits plus network isolation), and Model Context Protocol (MCP) tool servers.
+- 🤖 **Built-in chat runtime** — a [Norma v0.8.0](https://github.com/InfinRatio/norma-e/releases/tag/v0.8.0) tool loop shared by Chat and Work, with persistent sessions, sandboxed Python and Node code execution (rlimits plus network isolation), and Model Context Protocol (MCP) tool servers.
 - 🧮 **Quota and billing** — per-token quotas, usage logs, redemption codes, top-up, and rate-based settlement for every request.
 - 🖥️ **Web apps** — Studio at `/` includes Chat with a multi-protocol Playground, background Work tasks, an agent library, private document libraries, and image, video, and audio tools. The console at `/admin/` manages channels, upstream accounts, users, tokens, logs, and settings.
 - 💾 **Flexible storage** — PostgreSQL by default in Docker Compose; SQLite and MySQL are also supported; Redis for caching and synchronization; master/slave multi-node deployments.
@@ -63,7 +64,7 @@ The default instructions build the application from source. For a prebuilt Linux
 For a new installation, run the following from a shell with Docker Compose and OpenSSL.
 
 ```sh
-git clone https://github.com/infinmalum/a1o-platform.git
+git clone https://github.com/InfinRatio/a1o-platform.git
 cd a1o-platform
 umask 077
 cp .env.example .env
@@ -152,7 +153,7 @@ curl http://localhost:3000/v1/chat/completions \
 - Run `npm run typecheck --prefix web/studio` or `npm run typecheck --prefix web/admin` for the app you are editing. Rebuild both apps before compiling a binary with the latest frontend assets.
 - Run `go test ./...` for backend changes.
 
-Report bugs and changes in [this repository's issues](https://github.com/infinmalum/a1o-platform/issues).
+Report bugs and changes in [this repository's issues](https://github.com/InfinRatio/a1o-platform/issues).
 
 ## Origin and licenses
 

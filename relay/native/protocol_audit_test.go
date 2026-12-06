@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/infinmalum/a1o-platform/relay/channeltype"
+	"github.com/InfinRatio/a1o-platform/relay/channeltype"
 	"github.com/stretchr/testify/require"
 )
 

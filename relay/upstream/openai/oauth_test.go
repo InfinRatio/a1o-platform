@@ -19,7 +19,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/stretchr/testify/require"
 
-	"github.com/infinmalum/a1o-platform/relay/credential"
+	"github.com/InfinRatio/a1o-platform/relay/credential"
 )
 
 func sha256Sum(t *testing.T, value string) string {

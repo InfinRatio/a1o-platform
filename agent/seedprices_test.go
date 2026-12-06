@@ -3,7 +3,7 @@ package agent
 import (
 	"testing"
 
-	billingratio "github.com/infinmalum/a1o-platform/relay/billing/ratio"
+	billingratio "github.com/InfinRatio/a1o-platform/relay/billing/ratio"
 )
 
 // seedTestModelPrices prices the integration fixture's model in the global

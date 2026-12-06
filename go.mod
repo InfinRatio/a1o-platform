@@ -1,9 +1,10 @@
-module github.com/infinmalum/a1o-platform
+module github.com/InfinRatio/a1o-platform
 
 go 1.27.0
 
 require (
 	cloud.google.com/go/iam v1.13.0
+	github.com/InfinRatio/norma-e v0.8.0
 	github.com/anthropics/anthropic-sdk-go v1.76.0
 	github.com/aws/aws-sdk-go-v2 v1.47.0
 	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.7.20
@@ -18,7 +19,6 @@ require (
 	github.com/go-playground/validator/v10 v10.30.5
 	github.com/golang-jwt/jwt/v5 v5.3.1
 	github.com/google/uuid v1.6.0
-	github.com/infinmalum/norma-e v0.7.0
 	github.com/joho/godotenv v1.5.1
 	github.com/modelcontextprotocol/go-sdk v1.8.0
 	github.com/openai/openai-go/v3 v3.66.0

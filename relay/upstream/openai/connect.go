@@ -6,8 +6,8 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/infinmalum/a1o-platform/model"
-	"github.com/infinmalum/a1o-platform/relay/upstream"
+	"github.com/InfinRatio/a1o-platform/model"
+	"github.com/InfinRatio/a1o-platform/relay/upstream"
 )
 
 // AgentName is the agent_name_hint sent only on the initial dynamic client

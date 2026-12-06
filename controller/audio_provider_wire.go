@@ -14,9 +14,9 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/InfinRatio/a1o-platform/relay/channeltype"
+	"github.com/InfinRatio/a1o-platform/relay/lifecycle"
 	"github.com/google/uuid"
-	"github.com/infinmalum/a1o-platform/relay/channeltype"
-	"github.com/infinmalum/a1o-platform/relay/lifecycle"
 )
 
 type mediaFields = map[string]any

@@ -19,14 +19,14 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
-	"github.com/infinmalum/a1o-platform/common"
-	"github.com/infinmalum/a1o-platform/common/config"
-	"github.com/infinmalum/a1o-platform/model"
-	"github.com/infinmalum/a1o-platform/relay/account"
-	"github.com/infinmalum/a1o-platform/relay/credential"
-	"github.com/infinmalum/a1o-platform/relay/native"
-	"github.com/infinmalum/a1o-platform/relay/upstream"
-	"github.com/infinmalum/a1o-platform/relay/upstream/openai"
+	"github.com/InfinRatio/a1o-platform/common"
+	"github.com/InfinRatio/a1o-platform/common/config"
+	"github.com/InfinRatio/a1o-platform/model"
+	"github.com/InfinRatio/a1o-platform/relay/account"
+	"github.com/InfinRatio/a1o-platform/relay/credential"
+	"github.com/InfinRatio/a1o-platform/relay/native"
+	"github.com/InfinRatio/a1o-platform/relay/upstream"
+	"github.com/InfinRatio/a1o-platform/relay/upstream/openai"
 )
 
 // testToken derives credential values at runtime so the source never carries

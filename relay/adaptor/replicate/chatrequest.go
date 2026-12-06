@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"strings"
 
-	relaymodel "github.com/infinmalum/a1o-platform/relay/model"
-	"github.com/infinmalum/a1o-platform/relay/native"
+	relaymodel "github.com/InfinRatio/a1o-platform/relay/model"
+	"github.com/InfinRatio/a1o-platform/relay/native"
 )
 
 // ConvertChatRequest builds the prediction input from whichever client wire

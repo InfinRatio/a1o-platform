@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"github.com/infinmalum/a1o-platform/common/config"
+	"github.com/InfinRatio/a1o-platform/common/config"
 	"net/http"
 )
 

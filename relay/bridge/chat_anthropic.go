@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/infinmalum/a1o-platform/relay/native"
+	"github.com/InfinRatio/a1o-platform/relay/native"
 )
 
 // ChatToAnthropic converts the representable Chat Completions subset. It
