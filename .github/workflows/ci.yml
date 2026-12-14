@@ -40,6 +40,12 @@ jobs:
       - uses: actions/setup-go@v4
         with:
           go-version: '1.27.1'
+      - name: Make the runner's Node binary available inside Bubblewrap
+        run: |
+          if [ ! -x /usr/bin/node ]; then
+            sudo install -m 0755 "$(command -v node)" /usr/bin/node
+          fi
+          /usr/bin/node --version
       - run: go test -mod=readonly -cover ./...
 
   commit_lint:
