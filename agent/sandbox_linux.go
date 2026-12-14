@@ -3,8 +3,6 @@
 package agent
 
 import (
-	"os/exec"
-	"sync"
 	"sync/atomic"
 	"syscall"
 )
@@ -18,30 +16,6 @@ func sandboxSysProcAttr() *syscall.SysProcAttr {
 		Setpgid:   true,
 		Pdeathsig: syscall.SIGKILL,
 	}
-}
-
-var (
-	networkNSOnce      sync.Once
-	networkNSFlags     string
-	networkNSAvailable bool
-)
-
-// networkNamespaceFlags reports whether this host can launch subprocesses
-// with no network access (a fresh network namespace via unshare) and returns
-// the unshare flag string to use. "-rn" wraps the network namespace in a
-// user namespace so unprivileged gateways can use it too; plain "-n" needs
-// CAP_SYS_ADMIN. The probe runs once and its result is cached.
-func networkNamespaceFlags() (string, bool) {
-	networkNSOnce.Do(func() {
-		if err := exec.Command("unshare", "-rn", "true").Run(); err == nil {
-			networkNSFlags, networkNSAvailable = "-rn", true
-			return
-		}
-		if err := exec.Command("unshare", "-n", "true").Run(); err == nil {
-			networkNSFlags, networkNSAvailable = "-n", true
-		}
-	})
-	return networkNSFlags, networkNSAvailable
 }
 
 // watchProcessGroup kills the whole process group when the context expires;

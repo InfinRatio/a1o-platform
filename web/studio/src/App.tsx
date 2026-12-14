@@ -8,24 +8,24 @@ import { getLogo, getSystemName, isAdmin, showError } from './helpers/utils';
 import { clearUser, storeUser, useUser, type StudioUser } from './context/User';
 import type { StudioStatus } from './helpers/studioStatus';
 import { expireSession } from './helpers/session';
-import Home from './pages/Home';
-import Login from './pages/Login';
-import Chat from './pages/Chat';
-import Work from './pages/Work';
-import WorkTaskDetail from './pages/Work/WorkTaskDetail';
-import Agents from './pages/Agents';
-import Workspace from './pages/Workspace';
-import Account from './pages/Account';
-import Images from './pages/Images';
-import AudioStudio from './pages/Audio';
-import Models from './pages/Models';
-import OAuthCallback from './pages/OAuthCallback';
 import LanguageSwitcher from './components/LanguageSwitcher';
 import { Button } from '@/components/ui/button';
 
+const Home = React.lazy(() => import('./pages/Home'));
+const Login = React.lazy(() => import('./pages/Login'));
+const Chat = React.lazy(() => import('./pages/Chat'));
+const Work = React.lazy(() => import('./pages/Work'));
+const WorkTaskDetail = React.lazy(() => import('./pages/Work/WorkTaskDetail'));
+const Agents = React.lazy(() => import('./pages/Agents'));
+const Workspace = React.lazy(() => import('./pages/Workspace'));
+const Account = React.lazy(() => import('./pages/Account'));
+const Images = React.lazy(() => import('./pages/Images'));
+const AudioStudio = React.lazy(() => import('./pages/Audio'));
+const Models = React.lazy(() => import('./pages/Models'));
+const OAuthCallback = React.lazy(() => import('./pages/OAuthCallback'));
 const studioLinks = [
   ['chat', 'chat'], ['work', 'work'], ['agents', 'agent'], ['workspace', 'workspace'],
-  ['images', 'image'], ['audio', 'audio'], ['account', 'account'],
+  ['images', 'image'], ['audio', 'audio'],
   ['models', 'models'],
 ];
 
@@ -123,7 +123,7 @@ const App: React.FC<{ status: StudioStatus | null }> = ({ status }) => {
         <div className='mx-auto flex h-14 w-full max-w-6xl items-center justify-between px-4'>
           <Link to='/' className='flex items-center gap-2'>
             <img src={getLogo()} alt='' className='size-7 object-contain' />
-            <span className='text-base font-semibold'>{getSystemName()}</span>
+            <span className='text-base font-semibold' title={[status?.version, status?.revision && status.revision !== 'unknown' ? status.revision.slice(0, 8) : ''].filter(Boolean).join(' · ')}>{getSystemName()}</span>
           </Link>
           <div className='flex items-center gap-2'>
             <LanguageSwitcher />
@@ -134,7 +134,7 @@ const App: React.FC<{ status: StudioStatus | null }> = ({ status }) => {
                     <a href='/admin/channel'>{t('auth.header.admin')}</a>
                   </Button>
                 )}
-                <span className='text-muted-foreground text-sm'>{user.username}</span>
+                <Link className='rounded-md bg-muted px-3 py-1.5 text-sm hover:underline' to='/account'>{user.username} · {t('studio.home.account.title')}</Link>
                 <Button variant='ghost' size='icon-sm' onClick={logout} title={t('auth.header.logout')} aria-label={t('auth.header.logout')}>
                   <LogOut />
                 </Button>
@@ -151,7 +151,7 @@ const App: React.FC<{ status: StudioStatus | null }> = ({ status }) => {
             {studioLinks.map(([path, key]) => (
               <NavLink key={path} to={'/' + path} className={({ isActive }) =>
                 'shrink-0 rounded-md px-2.5 py-1.5 text-sm hover:bg-accent ' +
-                (isActive ? 'bg-accent font-medium text-accent-foreground' : 'text-muted-foreground')}>
+                (isActive ? 'bg-cyan-50 font-semibold text-cyan-900 dark:bg-cyan-950 dark:text-cyan-100' : 'text-muted-foreground')}>
                 {t('studio.home.' + key + '.title')}
               </NavLink>
             ))}
@@ -159,7 +159,7 @@ const App: React.FC<{ status: StudioStatus | null }> = ({ status }) => {
         )}
       </header>
       <main className='flex-1'>
-        <Routes>
+        <React.Suspense fallback={<p role='status' className='p-6'>{t('auth.session.checking')}</p>}><Routes>
           <Route path='/' element={<Home />} />
           <Route
             path='/chat'
@@ -223,7 +223,7 @@ const App: React.FC<{ status: StudioStatus | null }> = ({ status }) => {
           <Route path='/oauth/github' element={<OAuthCallback provider='github' onSuccess={storeUser} />} />
           <Route path='/oauth/lark' element={<OAuthCallback provider='lark' onSuccess={storeUser} />} />
           <Route path='*' element={<Navigate to='/' replace />} />
-        </Routes>
+        </Routes></React.Suspense>
       </main>
     </div>
   );

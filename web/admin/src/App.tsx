@@ -1,31 +1,31 @@
-import React, { lazy, Suspense, useContext, useEffect } from 'react';
+import React, { Suspense, useContext, useEffect } from 'react';
 import { Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import Loading from './components/Loading';
 import ErrorBoundary from './components/ErrorBoundary';
-import User from './pages/User';
 import { PrivateRoute } from './components/PrivateRoute';
 import RegisterForm from './components/RegisterForm';
 import LoginForm from './components/LoginForm';
 import SetupForm from './components/SetupForm';
-import NotFound from './pages/NotFound';
-import Setting from './pages/Setting';
-import EditUser from './pages/User/EditUser';
-import AddUser from './pages/User/AddUser';
-import { API, getLogo, getSystemName, isRoot, showError, showNotice } from './helpers';
+import { API, getLogo, getSystemName, isRoot, showError } from './helpers';
 import PasswordResetForm from './components/PasswordResetForm';
 import GitHubOAuth from './components/GitHubOAuth';
 import PasswordResetConfirm from './components/PasswordResetConfirm';
 import { UserContext } from './context/User';
-import Channel from './pages/Channel';
-import EditChannel from './pages/Channel/EditChannel';
-import UpstreamAccount from './pages/UpstreamAccount';
-import Redemption from './pages/Redemption';
-import EditRedemption from './pages/Redemption/EditRedemption';
-import Log from './pages/Log';
 import LarkOAuth from './components/LarkOAuth';
-import Dashboard from './pages/Dashboard';
 
-const About = lazy(() => import('./pages/About'));
+const User = React.lazy(() => import('./pages/User'));
+const NotFound = React.lazy(() => import('./pages/NotFound'));
+const Setting = React.lazy(() => import('./pages/Setting'));
+const EditUser = React.lazy(() => import('./pages/User/EditUser'));
+const AddUser = React.lazy(() => import('./pages/User/AddUser'));
+const Channel = React.lazy(() => import('./pages/Channel'));
+const EditChannel = React.lazy(() => import('./pages/Channel/EditChannel'));
+const UpstreamAccount = React.lazy(() => import('./pages/UpstreamAccount'));
+const Redemption = React.lazy(() => import('./pages/Redemption'));
+const EditRedemption = React.lazy(() => import('./pages/Redemption/EditRedemption'));
+const Log = React.lazy(() => import('./pages/Log'));
+const Dashboard = React.lazy(() => import('./pages/Dashboard'));
+const About = React.lazy(() => import('./pages/About'));
 
 function App() {
   const [, userDispatch] = useContext(UserContext);
@@ -55,15 +55,7 @@ function App() {
         localStorage.setItem('footer_html', data.footer_html);
         localStorage.setItem('quota_per_unit', data.quota_per_unit);
         localStorage.setItem('display_in_currency', data.display_in_currency);
-        if (
-          data.version !== import.meta.env.REACT_APP_VERSION &&
-          data.version !== 'v0.0.0' &&
-          import.meta.env.REACT_APP_VERSION !== ''
-        ) {
-          showNotice(
-            `新版本可用：${data.version}，请使用快捷键 Shift + F5 刷新页面`
-          );
-        }
+        window.dispatchEvent(new Event('server-status'));
       } else {
         showError(message || '无法正常连接至服务器！');
       }
@@ -88,7 +80,7 @@ function App() {
 
   return (
     <ErrorBoundary>
-      <Routes>
+      <Suspense fallback={<Loading />}><Routes>
       <Route path='/' element={<Navigate to='/channel' replace />} />
       <Route
         path='/channel'
@@ -269,9 +261,7 @@ function App() {
       <Route
         path='/about'
         element={
-          <Suspense fallback={<Loading></Loading>}>
-            <About />
-          </Suspense>
+          <About />
         }
       />
       <Route
@@ -283,7 +273,7 @@ function App() {
         }
       />
       <Route path='*' element={<NotFound />} />
-    </Routes>
+    </Routes></Suspense>
     </ErrorBoundary>
   );
 }

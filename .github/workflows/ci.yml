@@ -26,6 +26,11 @@ jobs:
           cache-dependency-path: web/${{ matrix.app }}/package-lock.json
       - run: npm ci --legacy-peer-deps
       - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.app }}
+          path: web/build/${{ matrix.app }}
+          if-no-files-found: error
 
   unit_tests:
     name: Unit tests
@@ -59,3 +64,67 @@ jobs:
           fi
       - uses: wagoid/commitlint-github-action@v6
         if: steps.funding.outputs.only != 'true'
+
+  release_checks:
+    needs: web_build
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [sqlite, postgres, mysql, browser]
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: ${{ matrix.check == 'mysql' && 'mysql:8.4' || '' }}
+        env:
+          MYSQL_ROOT_PASSWORD: disposable-fixture
+          MYSQL_ROOT_HOST: '%'
+        ports:
+          - 13306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=5s --health-timeout=5s --health-retries=24
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.1'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          path: web/build
+      - run: go build -mod=readonly -o "$RUNNER_TEMP/candidate" .
+      - name: SQLite lifecycle
+        if: matrix.check == 'sqlite'
+        run: python3 scripts/release-check.py "$RUNNER_TEMP/candidate" sqlite
+      - name: PostgreSQL lifecycle
+        if: matrix.check == 'postgres'
+        run: |
+          export PATH="$(pg_config --bindir):$PATH"
+          python3 scripts/release-check.py "$RUNNER_TEMP/candidate" postgres
+      - name: MySQL lifecycle
+        if: matrix.check == 'mysql'
+        env:
+          MYSQL_PWD: disposable-fixture
+        run: python3 scripts/release-check.py "$RUNNER_TEMP/candidate" mysql
+      - name: Desktop browser
+        if: matrix.check == 'browser'
+        run: |
+          npm install --prefix web --no-save --package-lock=false playwright@1.56.1
+          export NODE_PATH="$PWD/web/node_modules"
+          export CHROME_BIN="$(command -v google-chrome)"
+          python3 scripts/release-check.py "$RUNNER_TEMP/candidate" browser
+
+  container_smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and verify the image
+        run: |
+          docker build --build-arg REVISION="$GITHUB_SHA" -t a1o-smoke .
+          docker run -d --name smoke -p 127.0.0.1:19091:3000 -e INITIAL_ROOT_PASSWORD="$(openssl rand -hex 10)" a1o-smoke
+          trap 'docker stop smoke' EXIT
+          curl --retry 20 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:19091/api/status | jq -e --arg sha "$GITHUB_SHA" '.success and .data.initialized and .data.revision == $sha'
+          curl -fsS http://127.0.0.1:19091/admin/ | grep -q '<script'
+          curl -fsS http://127.0.0.1:19091/ | grep -q '<script'

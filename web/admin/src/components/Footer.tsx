@@ -6,6 +6,20 @@ const Footer = () => {
   const { t } = useTranslation();
   const systemName = getSystemName();
   const [footer, setFooter] = useState(getFooterHTML());
+  const [build, setBuild] = useState('');
+  useEffect(() => {
+    const refresh = () => {
+      try {
+        const { version, revision } = JSON.parse(localStorage.getItem('status') || '{}');
+        setBuild([version, revision && revision !== 'unknown' ? revision.slice(0, 8) : ''].filter(Boolean).join(' · '));
+      } catch {
+        setBuild('');
+      }
+    };
+    refresh();
+    window.addEventListener('server-status', refresh);
+    return () => window.removeEventListener('server-status', refresh);
+  }, []);
   let remainCheckTimes = 5;
 
   const loadFooter = () => {
@@ -37,7 +51,7 @@ const Footer = () => {
       ) : (
         <div className='custom-footer-inner'>
           <a href='https://github.com/InfinRatio/a1o-platform' target='_blank'>
-            {systemName} {import.meta.env.REACT_APP_VERSION}{' '}
+            {systemName} {build}{' '}
           </a>
           {t('footer.built_by')}{' '}
           <a href='https://github.com/songquanpeng/one-api' target='_blank'>

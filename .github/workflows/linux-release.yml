@@ -35,8 +35,7 @@ jobs:
           CI: ""
         run: |
           cd web
-          git describe --tags > VERSION
-          REACT_APP_VERSION=$(git describe --tags) chmod u+x ./build.sh && ./build.sh
+          chmod u+x ./build.sh && ./build.sh
           cd ..
       - name: Set up Go
         uses: actions/setup-go@v3
@@ -45,13 +44,13 @@ jobs:
       - name: Build Backend (amd64)
         run: |
           go mod download
-          go build -ldflags "-s -w -X 'github.com/InfinRatio/a1o-platform/common.Version=$(git describe --tags)' -extldflags '-static'" -o a1o-platform
+          go build -ldflags "-s -w -X 'github.com/InfinRatio/a1o-platform/common.Version=$GITHUB_REF_NAME' -X 'github.com/InfinRatio/a1o-platform/common.Revision=$GITHUB_SHA' -extldflags '-static'" -o a1o-platform
 
       - name: Build Backend (arm64)
         run: |
           sudo apt-get update
           sudo apt-get install gcc-aarch64-linux-gnu
-          CC=aarch64-linux-gnu-gcc CGO_ENABLED=1 GOOS=linux GOARCH=arm64 go build -ldflags "-s -w -X 'github.com/InfinRatio/a1o-platform/common.Version=$(git describe --tags)' -extldflags '-static'" -o a1o-platform-arm64
+          CC=aarch64-linux-gnu-gcc CGO_ENABLED=1 GOOS=linux GOARCH=arm64 go build -ldflags "-s -w -X 'github.com/InfinRatio/a1o-platform/common.Version=$GITHUB_REF_NAME' -X 'github.com/InfinRatio/a1o-platform/common.Revision=$GITHUB_SHA' -extldflags '-static'" -o a1o-platform-arm64
 
       - name: Release
         uses: softprops/action-gh-release@v1
@@ -60,6 +59,7 @@ jobs:
           files: |
             a1o-platform
             a1o-platform-arm64
+          prerelease: ${{ contains(github.ref_name, '-') }}
           draft: true
           generate_release_notes: true
         env:

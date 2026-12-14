@@ -20,7 +20,7 @@ The default Compose file always connects the app to its bundled PostgreSQL. To u
 
 The public image is published for `linux/amd64`. Use the Compose files from a checkout that supports `A1O_IMAGE`. For a new installation, copy `.env.example` to `.env` and configure the database and session secret as described in the README. For an existing installation, keep its Compose project name, database configuration, and data directories. If your deployment uses an image under the former GitHub owner, change `A1O_IMAGE` to the InfinRatio image below when upgrading. Existing source checkouts can update their remote with `git remote set-url origin https://github.com/InfinRatio/a1o-platform.git`.
 
-1. Set `A1O_IMAGE=ghcr.io/infinratio/a1o-platform:v0.1.0-beta.6` in the project’s `.env` to pin this release. Use `ghcr.io/infinratio/a1o-platform:latest` to follow the latest published image, which can be a Beta.
+1. Set `A1O_IMAGE=ghcr.io/infinratio/a1o-platform:v0.1.0-beta.6` in the project’s `.env` to pin the historical Beta shown in this example. For a new installation replace that reference in both commands with the selected release tag. The new publishing workflow updates `latest` and `stable` only for final version tags. Before the first such release, an existing `latest` can still point to a Beta. See [release checks](release.md).
 2. Pull and start the pinned image with bundled PostgreSQL. Use the same reference in `docker pull` that you set in `.env`.
 
    ```sh
@@ -29,7 +29,7 @@ The public image is published for `linux/amd64`. Use the Compose files from a ch
 
    For SQLite or an external database, use `docker compose -f docker-compose.external.yml up -d --no-build` after a successful pull. For existing bundled MySQL deployments, use `docker compose -f docker-compose.mysql.yml up -d --no-build` after a successful pull.
 
-3. Verify `docker compose ps` with the same Compose file, then open `http://localhost:3000/admin/setup` for a new site or sign in to the existing site.
+3. Verify `docker compose ps` with the same Compose file, then open `http://localhost:3000/admin/setup` for a new site or sign in to the existing site. On versions with an installation code, enter the configured `SETUP_CODE` or read the current random code from the application startup log.
 
 For later image updates, edit `A1O_IMAGE` if you use a pinned tag, pull the chosen reference, and repeat the same Compose command with `--no-build`. Leave `A1O_IMAGE` unset to use the source build instead. On other architectures, build from source or use the matching binary from the release page.
 

@@ -164,6 +164,11 @@ func AddChannel(c *gin.Context) {
 		localChannel.Key = key
 		channels = append(channels, localChannel)
 	}
+	// A subscription supplies its own credential. The form intentionally
+	// sends no per-channel key in this mode.
+	if len(channels) == 0 && channel.UpstreamAccountID != nil {
+		channels = append(channels, channel)
+	}
 	err = model.BatchInsertChannels(channels)
 	if err != nil {
 		c.JSON(http.StatusOK, gin.H{

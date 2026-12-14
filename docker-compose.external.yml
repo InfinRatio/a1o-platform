@@ -17,8 +17,12 @@ services:
       LOG_SQL_DSN: ${LOG_SQL_DSN:-}
       REDIS_CONN_STRING: ${REDIS_CONN_STRING:-}
       SESSION_SECRET: ${SESSION_SECRET:-}
+      SETUP_CODE: ${SETUP_CODE:-}
+      UPSTREAM_CREDENTIAL_KEYS: ${UPSTREAM_CREDENTIAL_KEYS:-}
+      UPSTREAM_CREDENTIAL_ACTIVE_VERSION: ${UPSTREAM_CREDENTIAL_ACTIVE_VERSION:-}
       INITIAL_ROOT_PASSWORD: ${INITIAL_ROOT_PASSWORD:-}
       TZ: Asia/Shanghai
+      MODEL_CONTEXT_LIMITS: ${MODEL_CONTEXT_LIMITS:-}
       ARK_MEDIA_PRICES: ${ARK_MEDIA_PRICES:-}
       MINIMAX_VIDEO_PRICES: ${MINIMAX_VIDEO_PRICES:-}
       PAYMENT_PUBLIC_URL: ${PAYMENT_PUBLIC_URL:-}
@@ -48,7 +52,7 @@ services:
 #      SYNC_FREQUENCY: "60"
 #      FRONTEND_BASE_URL: https://your-domain.com
     healthcheck:
-      test: [ "CMD-SHELL", "wget -q -O - http://localhost:3000/api/status | grep -o '\"success\":\\s*true' | awk -F: '{print $2}'" ]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/status"]
       interval: 30s
       timeout: 10s
       retries: 3

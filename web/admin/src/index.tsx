@@ -18,7 +18,7 @@ import './i18n';
 const AntdLocaleProvider = ({ children }) => {
   const { i18n } = useTranslation();
   return (
-    <ConfigProvider locale={i18n.language === 'zh' ? zhCN : enUS}>
+    <ConfigProvider theme={{ token: { colorPrimary: '#087887', borderRadius: 8, colorLink: '#087887' } }} locale={i18n.language === 'zh' ? zhCN : enUS}>
       {children}
     </ConfigProvider>
   );

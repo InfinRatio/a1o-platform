@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Alert,
+  Popover,
   Button,
   Input,
   InputNumber,
@@ -17,8 +17,6 @@ import { Link } from 'react-router-dom';
 import {
   API,
   loadChannelModels,
-  setPromptShown,
-  shouldShowPrompt,
   showError,
   showInfo,
   showSuccess,
@@ -66,8 +64,6 @@ function isShowDetail() {
   return localStorage.getItem('show_detail') === 'true';
 }
 
-const promptID = 'detail';
-
 const ChannelsTable = () => {
   const { t } = useTranslation();
   const [channels, setChannels] = useState([]);
@@ -76,7 +72,6 @@ const ChannelsTable = () => {
   const [searchKeyword, setSearchKeyword] = useState('');
   const [searching, setSearching] = useState(false);
   const [updatingBalance, setUpdatingBalance] = useState(false);
-  const [showPrompt, setShowPrompt] = useState(shouldShowPrompt(promptID));
   const [showDetail, setShowDetail] = useState(isShowDetail());
 
   const processChannelData = (channel) => {
@@ -111,7 +106,7 @@ const ChannelsTable = () => {
         newChannels.splice(
           startIdx * ITEMS_PER_PAGE,
           data.length,
-          ...localChannels
+          ...localChannels,
         );
         setChannels(newChannels);
       }
@@ -151,7 +146,12 @@ const ChannelsTable = () => {
   }, []);
 
   const manageChannel = async (id, action, idx, value = '') => {
-    const data: { id: number; status?: number; priority?: number; weight?: number } = { id };
+    const data: {
+      id: number;
+      status?: number;
+      priority?: number;
+      weight?: number;
+    } = { id };
     let res;
     switch (action) {
       case 'delete':
@@ -292,7 +292,7 @@ const ChannelsTable = () => {
       newChannels[realIdx].test_time = Date.now() / 1000;
       setChannels(newChannels);
       showSuccess(
-        t('channel.messages.test_success', { name, model, time, message })
+        t('channel.messages.test_success', { name, model, time, message }),
       );
     } else {
       showError(message);
@@ -314,7 +314,7 @@ const ChannelsTable = () => {
     const { success, message, data } = res.data;
     if (success) {
       showSuccess(
-        t('channel.messages.delete_disabled_success', { count: data })
+        t('channel.messages.delete_disabled_success', { count: data }),
       );
       await refresh();
     } else {
@@ -412,7 +412,9 @@ const ChannelsTable = () => {
       render: (balance, channel) => (
         <Tooltip title={t('channel.table.click_to_update')}>
           <span
-            onClick={() => updateChannelBalance(channel.id, channel.name, channel.__idx)}
+            onClick={() =>
+              updateChannelBalance(channel.id, channel.name, channel.__idx)
+            }
             style={{ cursor: 'pointer' }}
           >
             {renderBalance(channel.type, balance, t)}
@@ -435,7 +437,7 @@ const ChannelsTable = () => {
                 channel.id,
                 'priority',
                 channel.__idx,
-                event.target.value
+                event.target.value,
               );
             }}
           />
@@ -468,7 +470,9 @@ const ChannelsTable = () => {
               size='small'
               color='green'
               variant='solid'
-              onClick={() => testChannel(channel.id, channel.name, idx, channel.test_model)}
+              onClick={() =>
+                testChannel(channel.id, channel.name, idx, channel.test_model)
+              }
             >
               {t('channel.buttons.test')}
             </Button>
@@ -478,7 +482,7 @@ const ChannelsTable = () => {
                 manageChannel(
                   channel.id,
                   channel.status === 1 ? 'disable' : 'enable',
-                  idx
+                  idx,
                 )
               }
             >
@@ -509,57 +513,74 @@ const ChannelsTable = () => {
 
   return (
     <>
-      <Input
-        allowClear
-        prefix={<SearchOutlined />}
-        placeholder={t('channel.search')}
-        value={searchKeyword}
-        onChange={(e) => setSearchKeyword(e.target.value.trim())}
-        onPressEnter={searchChannels}
-        suffix={
-          <Button type='link' size='small' loading={searching} onClick={searchChannels}>
-            {t('channel.search')}
-          </Button>
-        }
-        style={{ maxWidth: 360, marginBottom: 16 }}
-      />
-      {showPrompt && (
-        <Alert
-          type='info'
-          closable
-          afterClose={() => setPromptShown(promptID)}
-          message={
-            <>
-              {t('channel.balance_notice')}
-              <br />
-              {t('channel.test_notice')}
-              <br />
-              {t('channel.detail_notice')}
-            </>
+      <div>
+        <Input
+          allowClear
+          placeholder={t('channel.search')}
+          value={searchKeyword}
+          onChange={(e) => setSearchKeyword(e.target.value.trim())}
+          onPressEnter={searchChannels}
+          suffix={
+            <Button
+              aria-label={t('channel.search')}
+              type='link'
+              size='small'
+              loading={searching}
+              onClick={searchChannels}
+            >
+              <SearchOutlined aria-label={t('channel.search')} />
+            </Button>
           }
-          style={{ marginBottom: 16 }}
+          style={{ maxWidth: 360, marginBottom: 16 }}
         />
-      )}
+        <Popover
+          trigger='click'
+          content={
+            <div style={{ maxWidth: 420 }}>
+              <p>{t('channel.balance_notice')}</p>
+              <p>{t('channel.test_notice')}</p>
+              <p>{t('channel.detail_notice')}</p>
+            </div>
+          }
+        >
+          <Button type='link'>{t('release.help')}</Button>
+        </Popover>
+      </div>
       <Space style={{ marginBottom: 16 }} wrap>
         <Link to='/channel/add'>
           <Button type='primary' loading={loading}>
             {t('channel.buttons.add')}
           </Button>
         </Link>
-        <Button loading={loading} onClick={() => testChannels('all')}>
-          {t('channel.buttons.test_all')}
-        </Button>
-        <Button loading={loading} onClick={() => testChannels('disabled')}>
-          {t('channel.buttons.test_disabled')}
-        </Button>
-        <Popconfirm
-          title={t('channel.buttons.confirm_delete_disabled')}
-          onConfirm={deleteAllDisabledChannels}
+        <Popover
+          trigger='click'
+          placement='bottomLeft'
+          content={
+            <Space direction='vertical' align='start'>
+              <Button loading={loading} onClick={() => testChannels('all')}>
+                {t('channel.buttons.test_all')}
+              </Button>
+              <Button
+                loading={loading}
+                onClick={() => testChannels('disabled')}
+              >
+                {t('channel.buttons.test_disabled')}
+              </Button>
+              <div style={{ borderTop: '1px solid #ddd', paddingTop: 10 }}>
+                <Popconfirm
+                  title={t('channel.buttons.confirm_delete_disabled')}
+                  onConfirm={deleteAllDisabledChannels}
+                >
+                  <Button danger loading={loading}>
+                    {t('channel.buttons.delete_disabled')}
+                  </Button>
+                </Popconfirm>
+              </div>
+            </Space>
+          }
         >
-          <Button danger loading={loading}>
-            {t('channel.buttons.delete_disabled')}
-          </Button>
-        </Popconfirm>
+          <Button>{t('release.batch')}</Button>
+        </Popover>
         <Button loading={loading} onClick={refresh}>
           {t('channel.buttons.refresh')}
         </Button>

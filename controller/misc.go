@@ -16,10 +16,11 @@ import (
 )
 
 func GetStatus(c *gin.Context) {
-	// A fresh database funnels the first console visit into the /setup
-	// wizard; a failed lookup reports uninitialized, and the setup endpoint
-	// re-checks before it would do anything.
-	initialized, _ := model.HasAnyUser()
+	initialized, err := model.Initialized()
+	if err != nil {
+		c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{"success": false, "message": "无法读取初始化状态"})
+		return
+	}
 	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
@@ -27,6 +28,7 @@ func GetStatus(c *gin.Context) {
 		"data": gin.H{
 			"initialized":                 initialized,
 			"version":                     common.Version,
+			"revision":                    common.Revision,
 			"start_time":                  common.StartTime,
 			"email_verification":          config.EmailVerificationEnabled,
 			"github_oauth":                config.GitHubOAuthEnabled,

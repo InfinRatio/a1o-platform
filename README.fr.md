@@ -28,7 +28,7 @@ A1O Platform est une passerelle IA maintenue de manière indépendante, issue de
 - 🔀 **Routage des requêtes** — répartition de la charge, correspondances entre noms de modèles, coefficients par groupe, comptes par abonnement connectés via OAuth (ChatGPT, Claude Code, Gemini CLI), priorité configurable aux abonnements et nouvelles tentatives avant le premier octet envoyé au client.
 - 🤖 **Moteur conversationnel intégré** — Chat et Work partagent la boucle d’outils de [Norma v0.8.0](https://github.com/InfinRatio/norma-e/releases/tag/v0.8.0), avec sessions persistantes, exécution de code Python et Node en environnement isolé (rlimits et isolation réseau) et serveurs d’outils MCP (Model Context Protocol).
 - 🧮 **Quotas et facturation** — quotas par jeton, journaux d’utilisation, codes de recharge, recharges en ligne et calcul du coût de chaque requête selon les tarifs configurés.
-- 🖥️ **Interfaces Web** — Studio, à l’adresse `/`, propose Chat et son Playground multiprotocole, les tâches Work, un catalogue d’agents, des bibliothèques de documents privées et des outils d’image, de vidéo et d’audio. La console `/admin/` gère les canaux, les comptes fournisseurs, les utilisateurs, les jetons, les journaux et les paramètres.
+- 🖥️ **Interfaces Web** — Studio, à l’adresse `/`, propose Chat et son Playground multiprotocole, les tâches Work, un catalogue d’agents, des bibliothèques de documents privées et des outils d’image, de vidéo et d’audio. La console `/admin/` gère les canaux, les comptes fournisseurs, les utilisateurs, les journaux et les paramètres.
 - 💾 **Stockage flexible** — PostgreSQL par défaut sous Docker Compose, avec prise en charge de SQLite et MySQL et Redis pour le cache et la synchronisation. Déploiement multinœud possible avec un nœud principal et des nœuds secondaires.
 - 🛠️ **Technologies** — serveur Go et interfaces TypeScript avec Vite. Chaque compilation des interfaces commence par une vérification des types.
 
@@ -69,6 +69,8 @@ printf 'POSTGRES_PASSWORD=%s\nSESSION_SECRET=%s\n' "$(openssl rand -hex 32)" "$(
 docker compose up -d
 ```
 
+Pour l’assistant web, entrez le `SETUP_CODE` configuré ou affiché au démarrage (`docker compose logs a1o-platform`). L’exécution de code nécessite Linux et Bubblewrap. Voir le [guide de déploiement](docs/release.md).
+
 Au premier démarrage, ouvrez <http://localhost:3000/admin/setup> pour créer le compte root. Pour une installation sans intervention, fournissez `INITIAL_ROOT_PASSWORD` au conteneur avant son premier démarrage. Une fois l’initialisation terminée, ouvrez Studio à l’adresse <http://localhost:3000/> ou la console à l’adresse <http://localhost:3000/admin/>. Conservez le volume de données lors du remplacement du conteneur. Pour un déploiement public, configurez HTTPS et un `SESSION_SECRET` persistant.
 
 Le déploiement Compose par défaut lance PostgreSQL et stocke ses données dans `./data/postgres`. Pour SQLite ou une base PostgreSQL ou MySQL existante, lancez `docker compose -f docker-compose.external.yml up -d` et définissez `SQL_DSN` pour les bases externes. Redis est facultatif.
@@ -107,7 +109,7 @@ Définissez les variables d’environnement avant de démarrer le serveur.
 
 Avec plusieurs instances, reliez tous les nœuds à la même base MySQL ou PostgreSQL, partagez le même `SESSION_SECRET` et configurez le rôle de chaque nœud ainsi que la synchronisation du cache. Pour les paramètres pris en charge, consultez le paquet [`common/config`](common/config).
 
-Après connexion, ajoutez une clé de fournisseur dans **Canaux**, puis créez un jeton dans **Jetons**. Le même jeton authentifie les clients sur tous les points d’accès ci-dessous.
+Après connexion, ajoutez une clé de fournisseur dans **Canaux**, puis créez un jeton dans **Studio → Compte → Clés API**. Le même jeton authentifie les clients sur tous les points d’accès ci-dessous.
 
 | Format du client | Point d’accès |
 | --- | --- |

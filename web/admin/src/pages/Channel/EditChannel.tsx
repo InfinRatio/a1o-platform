@@ -21,6 +21,7 @@ const EditChannel = () => {
   const navigate = useNavigate();
   const channelId = params.id;
   const isEdit = channelId !== undefined;
+  const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(isEdit);
   const handleCancel = () => {
     navigate('/channel');
@@ -201,7 +202,7 @@ const EditChannel = () => {
       showInfo(t('channel.edit.messages.name_required'));
       return;
     }
-    if (!isEdit && inputs.key === '' && !(inputs.upstream_account_id > 0)) {
+    if (!isEdit && inputs.key.trim() === '' && !(inputs.upstream_account_id > 0)) {
       showInfo(t('channel.edit.messages.name_required'));
       return;
     }
@@ -232,7 +233,6 @@ const EditChannel = () => {
     if (localInputs.type === 3 && submitConfig.api_version === '') {
       submitConfig.api_version = 'v1';
     }
-    let res;
     const payload = {
       ...localInputs,
       models: localInputs.models.join(','),
@@ -245,24 +245,26 @@ const EditChannel = () => {
           ? localInputs.upstream_account_id
           : null,
     };
-    if (isEdit) {
-      res = await API.put(`/api/channel/`, {
-        ...payload,
-        id: parseInt(channelId),
-      });
-    } else {
-      res = await API.post(`/api/channel/`, payload);
-    }
-    const { success, message } = res.data;
-    if (success) {
-      if (isEdit) {
-        showSuccess(t('channel.edit.messages.update_success'));
+    setSaving(true);
+    try {
+      const res = isEdit
+        ? await API.put('/api/channel/', { ...payload, id: parseInt(channelId) })
+        : await API.post('/api/channel/', payload);
+      const { success, message } = res.data;
+      if (success) {
+        if (isEdit) {
+          showSuccess(t('channel.edit.messages.update_success'));
+        } else {
+          showSuccess(t('channel.edit.messages.create_success'));
+          setInputs(originInputs);
+        }
       } else {
-        showSuccess(t('channel.edit.messages.create_success'));
-        setInputs(originInputs);
+        showError(message);
       }
-    } else {
-      showError(message);
+    } catch {
+      // The API interceptor displays the failure. Keep the form for retry.
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -520,6 +522,7 @@ const EditChannel = () => {
           </Space.Compact>
         </div>
         <div style={fieldStyle}>
+          <h3>{t('release.routing')}</h3>
           <label style={labelStyle}>{t('channel.edit.model_mapping')}</label>
           <Input.TextArea
             placeholder={`${t('channel.edit.model_mapping_placeholder')}\n${JSON.stringify(MODEL_MAPPING_EXAMPLE, null, 2)}`}
@@ -784,11 +787,11 @@ const EditChannel = () => {
               />
             </div>
           )}
-        <Space>
-          <Button onClick={handleCancel}>
+        <Space style={{ position: 'sticky', bottom: 0, background: 'white', padding: '12px 0', width: '100%', borderTop: '1px solid #eee', zIndex: 2 }}>
+          <Button onClick={handleCancel} disabled={saving}>
             {t('channel.edit.buttons.cancel')}
           </Button>
-          <Button type='primary' onClick={submit} loading={loading}>
+          <Button type='primary' onClick={submit} loading={saving}>
             {t('channel.edit.buttons.submit')}
           </Button>
         </Space>

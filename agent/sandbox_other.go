@@ -14,13 +14,6 @@ func sandboxSysProcAttr() *syscall.SysProcAttr {
 	return nil
 }
 
-// networkNamespaceFlags reports whether subprocesses can be launched without
-// network access; user and network namespaces are Linux-only, so the sandbox
-// fails closed unless the admin allows network access.
-func networkNamespaceFlags() (string, bool) {
-	return "", false
-}
-
 // watchProcessGroup kills the run when the context expires; without process
 // groups (non-Linux) it can only signal the direct child.
 func watchProcessGroup(pid *atomic.Int64, done <-chan struct{}) {

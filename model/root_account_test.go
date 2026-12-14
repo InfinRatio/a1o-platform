@@ -1,6 +1,7 @@
 package model
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/InfinRatio/a1o-platform/common"
@@ -15,7 +16,7 @@ func setupRootAccountTest(t *testing.T) {
 	previousDB := DB
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
-	require.NoError(t, db.AutoMigrate(&User{}, &Token{}))
+	require.NoError(t, db.AutoMigrate(&Installation{}, &User{}, &Token{}))
 	DB = db
 	t.Cleanup(func() { DB = previousDB })
 }
@@ -48,4 +49,38 @@ func TestCreateRootAccountUsesConfiguredPassword(t *testing.T) {
 	var user User
 	require.NoError(t, DB.First(&user, "username = ?", "root").Error)
 	require.True(t, common.ValidatePasswordAndHash(config.InitialRootPassword, user.Password))
+}
+
+func TestBootstrapSerializesAndCannotReopen(t *testing.T) {
+	setupRootAccountTest(t)
+	sqlDB, err := DB.DB()
+	require.NoError(t, err)
+	sqlDB.SetMaxOpenConns(1)
+	require.Error(t, (&User{Username: "early"}).Insert(t.Context(), 0))
+	failures := make(chan error, 12)
+	for i := range 12 {
+		go func() { failures <- Bootstrap(&User{Username: fmt.Sprintf("owner%d", i), Role: RoleRootUser}, nil) }()
+	}
+	winners := 0
+	for range 12 {
+		if <-failures == nil {
+			winners++
+		}
+	}
+	require.Equal(t, 1, winners)
+	require.NoError(t, DB.Where("role = ?", RoleRootUser).Delete(&User{}).Error)
+	done, err := Initialized()
+	require.NoError(t, err)
+	require.True(t, done)
+	require.Error(t, Bootstrap(&User{Username: "later"}, nil))
+}
+
+func TestBootstrapRollback(t *testing.T) {
+	setupRootAccountTest(t)
+	require.NoError(t, DB.Create(&Token{Id: 42, Key: "existing"}).Error)
+	require.Error(t, Bootstrap(&User{Username: "owner"}, &Token{Id: 42, Key: "second"}))
+	done, err := Initialized()
+	require.NoError(t, err)
+	require.False(t, done)
+	require.NoError(t, Bootstrap(&User{Username: "owner"}, nil))
 }

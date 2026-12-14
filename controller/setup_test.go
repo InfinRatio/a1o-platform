@@ -33,9 +33,12 @@ func callSetup(t *testing.T, body string) map[string]any {
 // through it.
 func TestSetupCreatesTheFirstRootAccountOnlyOnce(t *testing.T) {
 	db := setupDeleteUserTest(t)
+	installationCode = "fixture"
+	t.Cleanup(func() { installationCode = "" })
 	password := rawTestPassword(t)
 
-	response := callSetup(t, `{"username":"founder","password":"`+password+`","email":"founder@example.test"}`)
+	require.Equal(t, false, callSetup(t, `{"username":"founder","password":"`+password+`"}`)["success"])
+	response := callSetup(t, `{"code":"fixture","username":"founder","password":"`+password+`","email":"founder@example.test"}`)
 	require.Equal(t, true, response["success"], "body: %s", response)
 
 	var root model.User
@@ -48,18 +51,20 @@ func TestSetupCreatesTheFirstRootAccountOnlyOnce(t *testing.T) {
 // passwords, an oversized username, and a malformed optional email.
 func TestSetupRefusesAndValidates(t *testing.T) {
 	db := setupDeleteUserTest(t)
+	installationCode = "fixture"
+	t.Cleanup(func() { installationCode = "" })
 	require.NoError(t, db.Create(&model.User{Username: "root", Password: "already-here", Role: model.RoleRootUser, Status: model.UserStatusEnabled}).Error)
 
-	response := callSetup(t, `{"username":"attacker","password":"`+rawTestPassword(t)+`"}`)
+	response := callSetup(t, `{"code":"fixture","username":"attacker","password":"`+rawTestPassword(t)+`"}`)
 	require.Equal(t, false, response["success"], "initialized instances must refuse")
 
 	// Validation failures on a fresh database: nothing may be created.
 	require.NoError(t, db.Where("1 = 1").Delete(&model.User{}).Error)
 	for name, body := range map[string]string{
-		"empty username": `{"username":"","password":"` + rawTestPassword(t) + `"}`,
-		"long username":  `{"username":"way-too-long-username","password":"` + rawTestPassword(t) + `"}`,
-		"short password": `{"username":"founder","password":"short"}`,
-		"bad email":      `{"username":"founder","password":"` + rawTestPassword(t) + `","email":"not-an-email"}`,
+		"empty username": `{"code":"fixture","username":"","password":"` + rawTestPassword(t) + `"}`,
+		"long username":  `{"code":"fixture","username":"way-too-long-username","password":"` + rawTestPassword(t) + `"}`,
+		"short password": `{"code":"fixture","username":"founder","password":"short"}`,
+		"bad email":      `{"code":"fixture","username":"founder","password":"` + rawTestPassword(t) + `","email":"not-an-email"}`,
 	} {
 		response := callSetup(t, body)
 		require.Equal(t, false, response["success"], "%s must be refused", name)

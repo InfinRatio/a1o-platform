@@ -3,11 +3,13 @@ import { useNavigate } from 'react-router-dom';
 import { MessageCircle, AudioLines, Image as ImageIcon, Bot, Wrench, FolderOpen, CircleUserRound, ArrowRight, Boxes } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
-import { Badge } from '@/components/ui/badge';
+import { ModelAccess } from '@/components/ModelAccess';
+import { useUser } from '@/context/User';
+import { studioRequest } from '@/helpers/studioRequest';
+import { ListError, ListLoading } from '@/components/StudioList';
 import { Button } from '@/components/ui/button';
 import {
   Card,
-  CardAction,
   CardContent,
   CardDescription,
   CardHeader,
@@ -19,6 +21,19 @@ import { getSystemName } from '@/helpers/utils';
 const Home: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
+
+  const { user } = useUser();
+  const [attempt, retry] = React.useReducer((n: number) => n + 1, 0);
+  const [catalog, setCatalog] = React.useState<{ usable: boolean }[] | null>();
+  React.useEffect(() => {
+    setCatalog(undefined);
+    if (!user) return;
+    const request = new AbortController();
+    studioRequest<{models: {usable: boolean}[]}>('/api/studio/models', {signal: request.signal, cache: 'no-store'}, false)
+      .then(data => { if (!request.signal.aborted) setCatalog(data.models); })
+      .catch(() => { if (!request.signal.aborted) setCatalog(null); });
+    return () => request.abort();
+  }, [user, attempt]);
 
   const entries = [
     { key: 'chat', icon: MessageCircle, onClick: () => navigate('/chat') },
@@ -33,13 +48,17 @@ const Home: React.FC = () => {
 
   return (
     <div className='mx-auto w-full max-w-6xl px-4 py-12'>
-      <div className='mb-10'>
+      <div className='mb-6 rounded-xl border bg-gradient-to-r from-cyan-50 to-transparent p-7 dark:from-cyan-950'>
         <h1 className='text-3xl font-semibold tracking-tight'>{getSystemName()}</h1>
         <p className='text-muted-foreground mt-2 max-w-xl text-sm'>
           {t('studio.home.tagline')}
         </p>
       </div>
-      <div className='grid gap-4 sm:grid-cols-2 lg:grid-cols-3'>
+      <div className='mb-5'>
+        {user && (catalog === undefined ? <ListLoading /> : catalog === null ? <ListError retry={retry} /> :
+          <ModelAccess empty={!catalog.length} restricted={!catalog.some(m => m.usable)} quota={user.quota} />)}
+      </div>
+      <div className='grid gap-4 sm:grid-cols-2 lg:grid-cols-4'>
         {entries.map(({ key, icon: Icon, onClick }) => (
           <Card
             key={key}
@@ -48,15 +67,12 @@ const Home: React.FC = () => {
           >
             <CardHeader>
               <CardTitle className='flex items-center gap-2'>
-                <Icon className='size-4' />
+                <Icon className='size-5 text-cyan-700' />
                 {t(`studio.home.${key}.title`)}
               </CardTitle>
               <CardDescription>{t(`studio.home.${key}.description`)}</CardDescription>
-              <CardAction>
-                <Badge variant='secondary'>{t('studio.home.open')}</Badge>
-              </CardAction>
             </CardHeader>
-            <CardContent>
+            <CardContent className='mt-auto'>
               <Button size='sm' variant='outline'>
                 {t(`studio.home.${key}.cta`, { defaultValue: t('studio.home.enter') })}{' '}
                 <ArrowRight className='rtl:rotate-180' />

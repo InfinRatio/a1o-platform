@@ -1,4 +1,11 @@
 {
+  "access": {
+    "empty": "No hay modelos activos. Contacta al administrador.",
+    "group": "Tu grupo no tiene modelos. Contacta al administrador.",
+    "quota": "Saldo agotado. Recarga tu cuenta.",
+    "context": "Límite de contexto",
+    "unknown": "Sin datos"
+  },
   "models": {
     "search": "Buscar por nombre",
     "scope": "Alcance",

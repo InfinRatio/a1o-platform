@@ -25,7 +25,7 @@ func setupDeleteUserTest(t *testing.T) *gorm.DB {
 	previousDB, previousLogDB := model.DB, model.LOG_DB
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
-	require.NoError(t, db.AutoMigrate(&model.User{}, &model.Token{}, &model.ChatSession{}, &model.AgentRun{}, &model.ImageGeneration{}))
+	require.NoError(t, db.AutoMigrate(&model.Installation{}, &model.User{}, &model.Token{}, &model.ChatSession{}, &model.AgentRun{}, &model.ImageGeneration{}))
 	model.DB, model.LOG_DB = db, db
 	t.Cleanup(func() {
 		model.DB, model.LOG_DB = previousDB, previousLogDB

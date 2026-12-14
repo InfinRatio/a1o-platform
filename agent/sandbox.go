@@ -31,27 +31,49 @@ const (
 	sandboxOpenFileLimit = 256
 )
 
-// Sandbox executes model-generated code in a local subprocess. Isolation is
-// process-level: rlimits (CPU, memory, file size, process count), a timeout,
-// a fresh temp dir, and — unless the admin enables ChatSandboxNetworkEnabled —
-// a network namespace with no connectivity. It still runs as the gateway's own
-// UID, so deployments that enable the sandbox should run the gateway under a
-// dedicated unprivileged user.
+// Sandbox executes model code with a private filesystem, PID, user and
+// IPC namespaces. Only explicitly network-enabled runs share host networking.
 type Sandbox struct{}
 
-// Languages returns the runtimes installed on this host.
+func isolationArgs(network bool) []string {
+	args := []string{"--die-with-parent", "--new-session", "--unshare-user", "--disable-userns", "--unshare-pid", "--unshare-ipc", "--unshare-uts", "--cap-drop", "ALL",
+		"--ro-bind", "/usr/bin", "/usr/bin", "--ro-bind", "/usr/lib", "/usr/lib",
+		"--ro-bind-try", "/usr/lib64", "/usr/lib64", "--ro-bind-try", "/lib", "/lib", "--ro-bind-try", "/lib64", "/lib64",
+		"--ro-bind-try", "/usr/share/nodejs", "/usr/share/nodejs", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--chdir", "/tmp"}
+	if network {
+		for _, file := range []string{"/etc/resolv.conf", "/etc/hosts", "/etc/ssl/certs"} {
+			args = append(args, "--ro-bind-try", file, file)
+		}
+	} else {
+		args = append(args, "--unshare-net")
+	}
+	return args
+}
+
+func isolationReady(network bool) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "bwrap", append(isolationArgs(network), "--", "/usr/bin/prlimit", "--version")...)
+	cmd.Env = []string{"PATH=/usr/bin"}
+	return cmd.Run() == nil
+}
+
+// Languages reports runtimes visible inside an available isolation boundary.
 func (s *Sandbox) Languages() []string {
+	if !isolationReady(config.ChatSandboxNetworkEnabled) {
+		return nil
+	}
 	var languages []string
-	if _, err := exec.LookPath("python3"); err == nil {
+	if _, err := exec.LookPath("/usr/bin/python3"); err == nil {
 		languages = append(languages, "python")
 	}
-	if _, err := exec.LookPath("node"); err == nil {
+	if _, err := exec.LookPath("/usr/bin/node"); err == nil {
 		languages = append(languages, "javascript")
 	}
 	return languages
 }
 
-// Available reports whether any supported runtime exists.
+// Available reports whether this host can offer isolated execution.
 func (s *Sandbox) Available() bool {
 	return len(s.Languages()) > 0
 }
@@ -68,7 +90,7 @@ func (s *Sandbox) Execute(ctx context.Context, language string, code string) (st
 	default:
 		return "", fmt.Errorf("不支持的语言 %q", language)
 	}
-	if _, err := exec.LookPath(bin); err != nil {
+	if _, err := exec.LookPath("/usr/bin/" + bin); err != nil {
 		return "", fmt.Errorf("%s 运行时不可用", bin)
 	}
 	dir, err := os.MkdirTemp("", "chat-sandbox-")
@@ -86,44 +108,27 @@ func (s *Sandbox) Execute(ctx context.Context, language string, code string) (st
 	}
 	runCtx, cancel := context.WithTimeout(ctx, time.Duration(timeout)*time.Second)
 	defer cancel()
-	// RLIMIT_NPROC (-u) is accounted per user namespace on Linux 5.14+, so
-	// the process cap only applies inside the unshare user namespace. On the
-	// gateway's own namespace it would count every task of the gateway's
-	// UID — including Node's startup threads — and break legitimate
-	// runtimes on busy hosts; there, fork bombs stay bounded by the timeout
-	// plus process-group kill instead.
-	isolateNetwork := !config.ChatSandboxNetworkEnabled
-	if isolateNetwork {
-		if _, ok := networkNamespaceFlags(); !ok {
-			return "", errors.New("沙箱网络隔离不可用（当前环境不支持 unshare）：请在管理后台开启沙箱网络访问或关闭沙箱")
-		}
-	}
-	prlimitPath, lookupErr := exec.LookPath("prlimit")
-	if lookupErr != nil {
-		return "", errors.New("沙箱资源限制不可用（未安装 prlimit，属于 util-linux）：请安装 util-linux 后重试")
+	network := config.ChatSandboxNetworkEnabled
+	wrapper, err := exec.LookPath("bwrap")
+	if err != nil {
+		return "", errors.New("沙箱隔离不可用，请安装 bubblewrap")
 	}
 	limits := []string{
 		"--cpu=" + strconv.Itoa(timeout),
 		"--fsize=" + strconv.Itoa(int(sandboxFileSizeBytes)),
 		"--nofile=" + strconv.Itoa(sandboxOpenFileLimit),
 	}
-	if isolateNetwork {
-		limits = append(limits, "--nproc="+strconv.Itoa(sandboxProcessLimit))
-	}
+	limits = append(limits, "--nproc="+strconv.Itoa(sandboxProcessLimit))
 	if bin == "python3" {
 		limits = append(limits, "--as="+strconv.Itoa(int(sandboxMemoryLimit)))
 	}
-	// Resource limits ride on prlimit so no shell ever interprets a command
-	// line; every value is an integer derived from compile-time constants.
-	// prlimitPath is absolute (LookPath), so the run launches as a bare argv
-	// list; watchProcessGroup owns the timeout kill.
-	launchArgs := append([]string{prlimitPath}, limits...)
-	launchArgs = append(launchArgs, "--", bin, filename)
-	cmd := &exec.Cmd{Path: prlimitPath, Args: launchArgs}
-	cmd.Dir = dir
+	args := append(isolationArgs(network), "--ro-bind", dir, "/src", "--", "/usr/bin/prlimit")
+	args = append(args, limits...)
+	args = append(args, "--", "/usr/bin/"+bin, "/src/"+filename)
+	cmd := exec.Command(wrapper, args...)
 	cmd.Env = []string{
-		"PATH=" + os.Getenv("PATH"),
-		"HOME=" + dir,
+		"PATH=/usr/bin",
+		"HOME=/tmp",
 		"LANG=C.UTF-8",
 		"PYTHONDONTWRITEBYTECODE=1",
 	}
@@ -131,19 +136,6 @@ func (s *Sandbox) Execute(ctx context.Context, language string, code string) (st
 		// Node runs without an address-space rlimit (V8 reserves far more
 		// memory than it commits), so cap its old-space heap instead.
 		cmd.Env = append(cmd.Env, fmt.Sprintf("NODE_OPTIONS=--max-old-space-size=%d", sandboxNodeHeapMB))
-	}
-	if isolateNetwork {
-		// Re-point the command at unshare so the whole run lands in a
-		// network namespace with no connectivity. nsFlags is a fixed "-rn"
-		// or "-n" from the one-time probe; nothing model-controlled ever
-		// reaches the process list.
-		nsFlags, _ := networkNamespaceFlags()
-		unsharePath, lookupErr := exec.LookPath("unshare")
-		if lookupErr != nil {
-			return "", errors.New("沙箱网络隔离不可用（未安装 unshare）：请在管理后台开启沙箱网络访问或关闭沙箱")
-		}
-		cmd.Path = unsharePath
-		cmd.Args = append([]string{"unshare", nsFlags}, cmd.Args...)
 	}
 	cmd.SysProcAttr = sandboxSysProcAttr()
 	output := &limitedBuffer{limit: sandboxOutputLimit}

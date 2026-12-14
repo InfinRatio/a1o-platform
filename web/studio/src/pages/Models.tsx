@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ListError, ListLoading, ListPages, studioPageSize } from '@/components/StudioList';
+import { ModelAccess } from '@/components/ModelAccess';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -19,6 +20,7 @@ type Catalog = {
     category: typeof categories[number];
     groups: string[];
     usable: boolean;
+    context_tokens?: number;
     price?: { input: number; output: number };
   }[];
 };
@@ -88,7 +90,8 @@ export default function Models() {
           <p className='mb-3 text-sm text-muted-foreground' role='status'>
             {t('models.matchCount', { total: matches.length, group: result.group })}
           </p>
-          {matches.length === 0 && <p className='rounded-lg border border-dashed px-4 py-8 text-center text-sm'>{t('models.empty')}</p>}
+          <ModelAccess empty={!catalog.length} restricted={scope === 'mine' && !catalog.some(m => m.usable)} />
+          {catalog.length > 0 && matches.length === 0 && (scope !== 'mine' || catalog.some(m => m.usable)) && <p className='rounded-lg border border-dashed px-4 py-8 text-center text-sm'>{t('models.empty')}</p>}
           <div className='grid gap-3 sm:grid-cols-2 lg:grid-cols-3'>
             {matches.slice(start, start + studioPageSize).map((model) => (
               <Card key={model.name} className='min-w-0 gap-3 py-4'>
@@ -101,7 +104,8 @@ export default function Models() {
                 </CardHeader>
                 <CardContent className='grid gap-2 px-4 text-sm'>
                   <p className='text-muted-foreground [overflow-wrap:anywhere]'>{t('models.groups', { groups: model.groups.join(', ') })}</p>
-                  {model.price && <p>{t('models.tokenPrice', {
+                  <p>{t('access.context')} · {model.context_tokens?.toLocaleString(i18n.language) ?? t('access.unknown')}</p>
+                  {model.price && <p className='font-medium tabular-nums text-cyan-700'>{t('models.tokenPrice', {
                     input: renderQuota(model.price.input, t, 4), output: renderQuota(model.price.output, t, 4),
                   })}</p>}
                 </CardContent>

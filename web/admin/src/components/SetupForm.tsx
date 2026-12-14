@@ -18,31 +18,23 @@ const SetupForm = () => {
   const logo = getLogo();
 
   useEffect(() => {
-    const storedStatus = localStorage.getItem('status');
-    if (storedStatus) {
-      try {
-        const status = JSON.parse(storedStatus);
-        // An already-initialized instance has nothing to set up.
-        if (status.initialized !== false) {
-          navigate('/login', { replace: true });
-        }
-      } catch {
-        // fresh visit without status: fall through to the form
-      }
-    }
+    let active = true;
+    void API.get('/api/status').then(({ data }) => {
+      if (active && data.success && data.data.initialized) navigate('/login', { replace: true });
+    }).catch(() => undefined);
+    return () => { active = false; };
   }, [navigate]);
 
   async function handleSubmit(values) {
     if (values.password.length < 8) {
-      // The same floor the register form and the backend validate entry
-      // enforce; without this guard a short password reached the server
-      // and only failed there.
+      // Match the server-side minimum before submitting.
       showInfo(t('messages.error.password_length'));
       return;
     }
     setLoading(true);
     try {
       const res = await API.post('/api/setup', {
+        code: values.code,
         username: values.username,
         password: values.password,
         email: values.email,
@@ -55,6 +47,7 @@ const SetupForm = () => {
       // Sign in with the credentials just created, so the operator lands on
       // a working console instead of a login form.
       const login = await API.post('/api/user/login', {
+        code: values.code,
         username: values.username,
         password: values.password,
       });
@@ -102,6 +95,9 @@ const SetupForm = () => {
           {t('setup.subtitle')}
         </p>
         <Form form={form} size='large' onFinish={handleSubmit}>
+          <Form.Item name='code' rules={[{ required: true }]} extra={t('setup.codeHint')}>
+            <Input.Password autoComplete='one-time-code' placeholder='SETUP_CODE' />
+          </Form.Item>
           <Form.Item name='username' rules={[{ required: true, message: t('setup.username') }]}>
             <Input prefix={<UserOutlined />} placeholder={t('setup.username')} />
           </Form.Item>

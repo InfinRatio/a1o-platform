@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Bot, MessageSquarePlus, Pencil, Save, Settings2, Trash2, Wrench } from 'lucide-react';
 
+import { ModelAccess } from '@/components/ModelAccess';
 import { API } from '@/helpers/api';
 import { isChatImage, uploadSize } from '@/helpers/uploadLimits';
 import { useUser } from '@/context/User';
@@ -76,6 +77,15 @@ const Chat = () => {
   const [selectedSkillIds, setSelectedSkillIds] = React.useState<number[]>([]);
   const [pinnedSkills, setPinnedSkills] = React.useState<{ sessionId: number; ids: number[] }>();
   const [models, setModels] = React.useState<string[]>([]);
+  const [creatingSession, setCreatingSession] = React.useState(false);
+  const [modelState, setModelState] = React.useState<'loading' | 'ready' | 'error'>('loading');
+  const reloadModels = React.useCallback(() => {
+    setModelState('loading');
+    void chatApi.listModels().then(rows => {
+      setModels((rows ?? []).filter(Boolean));
+      setModelState('ready');
+    }).catch(() => setModelState('error'));
+  }, []);
   // The model for the next created session; existing sessions carry their
   // own model, which the header picker rewrites directly.
   const [defaultModel, setDefaultModel] = React.useState('');
@@ -104,6 +114,7 @@ const Chat = () => {
   const abortRef = React.useRef<AbortController | null>(null);
   const settlementRef = React.useRef<AbortController | null>(null);
   const quotaRequest = React.useRef(0);
+  const creating = React.useRef(false);
   const activeSessionRef = React.useRef(0);
   const lastUser = latestUser(messages);
   React.useEffect(() => () => {
@@ -157,7 +168,7 @@ const Chat = () => {
 
   const openSession = React.useCallback(
     async (session: ChatSession) => {
-      if (abortRef.current) return;
+      if (abortRef.current || creating.current) return;
       activeSessionRef.current = session.id;
       setActiveSession(session);
       setMessages([]);
@@ -190,15 +201,12 @@ const Chat = () => {
       .listSkills()
       .then(setSkills)
       .catch(() => undefined);
-    chatApi
-      .listModels()
-      .then(setModels)
-      .catch(() => undefined);
+    reloadModels();
     agentsApi
       .listPlaza()
       .then((data) => setAgents([...(data.builtin || []), ...(data.mine || [])]))
       .catch(() => undefined);
-  }, [reloadLibraries, reloadSessions]);
+  }, [reloadLibraries, reloadSessions, reloadModels]);
 
   // Deep link from the agent plaza: /chat?agent=<id> creates a session
   // pinned to the agent's latest immutable version, then clears the query.
@@ -245,8 +253,10 @@ const Chat = () => {
   }, [sessionParam, sessions]);
 
   const createSession = React.useCallback(async (attachmentId?: number) => {
-    if (abortRef.current) return false;
-    const fallback = defaultModel || models[0] || 'gpt-4o-mini';
+    if (abortRef.current || creating.current || !models.length) return false;
+    creating.current = true;
+    setCreatingSession(true);
+    const fallback = defaultModel || models[0];
     try {
       const session = await chatApi.createSession({ model: fallback });
       await reloadSessions();
@@ -254,15 +264,19 @@ const Chat = () => {
       setActiveSession(session);
       setStreamError('');
       setMessages([]);
-      setSelectedSkillIds([]);
-      setSelectedFileIds(attachmentId ? [attachmentId] : []);
+      if (activeSession || attachmentId) {
+        setSelectedSkillIds([]);
+        setSelectedFileIds(attachmentId ? [attachmentId] : []);
+      }
       setSearchParams({ session: String(session.id) }, { replace: true });
-      return true;
+      return session;
     } catch {
-      // chatApi toasts the error
       return false;
+    } finally {
+      creating.current = false;
+      setCreatingSession(false);
     }
-  }, [defaultModel, models, reloadSessions, setSearchParams]);
+  }, [activeSession, defaultModel, models, reloadSessions, setSearchParams]);
 
   const attachmentParam = Number(searchParams.get('attachment'));
   const openedAttachment = React.useRef(0);
@@ -398,9 +412,11 @@ const Chat = () => {
   };
 
   const send = async () => {
-    if (!activeSession || abortRef.current || branching || settingLibrary) return;
+    if (abortRef.current || branching || settingLibrary || creating.current) return;
     const content = input.trim();
     if (!content && selectedFileIds.length === 0) return;
+    const target = activeSession || await createSession();
+    if (!target) return;
     const attachments = selectedFileIds
       .map((id) => files.find((file) => file.id === id))
       .filter((file): file is ChatFile => !!file);
@@ -410,7 +426,7 @@ const Chat = () => {
     }]);
     setInput('');
     setSelectedFileIds([]);
-    await streamTurn(activeSession.id, content, selectedFileIds, {
+    await streamTurn(target.id, content, selectedFileIds, {
       previousUserId: lastUser?.id,
       skillIds: selectedSkillIds,
     });
@@ -654,7 +670,7 @@ const Chat = () => {
       <div className='flex h-[calc(100vh-7rem)] min-h-[480px] overflow-hidden rounded-xl border'>
         <div className='flex w-64 flex-col border-e bg-muted/40'>
           <div className='p-2.5'>
-            <Button className='w-full' onClick={() => { void createSession(); }}>
+            <Button className='w-full' disabled={!models.length} onClick={() => { void createSession(); }}>
               <MessageSquarePlus /> {t('chat.newChat')}
             </Button>
           </div>
@@ -780,7 +796,19 @@ const Chat = () => {
               </Select>
             </div>
           </div>
-          <ChatMessageList messages={messages} emptyHint={emptyHint} />
+          {modelState === 'error' && <Button variant='outline' onClick={reloadModels}>{t('studio.list.retry')}</Button>}
+          {modelState === 'ready' && <ModelAccess empty={false} restricted={!models.length} quota={quota} />}
+          {!activeSession ? (
+            <div className='flex flex-1 flex-col items-center justify-center gap-5'>
+              <h2 className='text-xl font-semibold'>{t('studio.home.chat.title')}</h2>
+              <div className='flex flex-wrap justify-center gap-2'>
+                <Button onClick={() => void createSession()} disabled={!models.length}><MessageSquarePlus />{t('chat.newChat')}</Button>
+                <Button variant='outline' asChild><Link to='/workspace'>{t('studio.home.workspace.title')}</Link></Button>
+                <Button variant='outline' asChild><Link to='/agents'>{t('studio.home.agent.title')}</Link></Button>
+                <Button variant='outline' asChild><Link to='/work'>{t('studio.home.work.title')}</Link></Button>
+              </div>
+            </div>
+          ) : <ChatMessageList messages={messages} emptyHint={emptyHint} />}
           {turnSettlement && turnSettlement.sessionId === activeSession?.id && (
             <div className='text-muted-foreground flex flex-wrap items-center gap-x-3 px-4 py-1 text-xs' role='status'>
               {turnSettlement.usage ? <SettlementDetails usage={turnSettlement.usage} /> : (
@@ -797,7 +825,11 @@ const Chat = () => {
             </div>
           )}
           {streamError && (
-            <div className='text-destructive px-4 py-1 text-xs' role='alert'>{streamError}</div>
+            <div className='flex flex-wrap gap-3 px-4 py-2 text-sm text-destructive' role='alert'>
+              {streamError}
+              {turnFailed && <Link className='underline' to='/models'>{t('studio.home.models.title')}</Link>}
+              {turnFailed && <Link className='underline' to='/account?tab=usage'>{t('studio.account.tabs.usage')}</Link>}
+            </div>
           )}
           {activeSession && lastUser && !streaming && (
             <div className='px-4 py-1'>
@@ -834,6 +866,8 @@ const Chat = () => {
             </div>
           )}
           <ChatComposer
+            busy={creatingSession}
+            disabled={!activeSession && !models.length}
             value={input}
             onChange={setInput}
             onSend={send}

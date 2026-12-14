@@ -28,7 +28,7 @@ A1O Platform 是一个独立维护的 AI 网关，最初派生自 [One API](http
 - 🔀 **智能路由** —— 渠道负载均衡、模型映射、分组倍率、OAuth 连接的订阅账号（ChatGPT 套餐、Claude Code、Gemini CLI）、订阅优先的路由策略，以及首字节返回前的自动重试。
 - 🤖 **内置 chat 运行时** —— Chat 和 Work 共用 [Norma v0.8.0](https://github.com/InfinRatio/norma-e/releases/tag/v0.8.0) 工具循环，支持持久会话、沙箱化的 Python/Node 代码执行（rlimits 资源限制 + 网络隔离），以及 MCP（Model Context Protocol）工具服务器。
 - 🧮 **额度与计费** —— 令牌额度、用量日志、兑换码、充值，每个请求都按倍率精确结算。
-- 🖥️ **双前端** —— `/` 的 Studio 提供聊天与多协议 Playground、后台任务、智能体广场、私有资料库，以及图像、视频和音频工具。`/admin/` 的控制台管理渠道、上游账号、用户、令牌、日志和设置。
+- 🖥️ **双前端** —— `/` 的 Studio 提供聊天与多协议 Playground、后台任务、智能体广场、私有资料库，以及图像、视频和音频工具。`/admin/` 的控制台管理渠道、上游账号、用户、日志和设置。
 - 💾 **灵活存储** —— Docker Compose 默认使用 PostgreSQL，也支持 SQLite 和 MySQL；缓存与同步可配合 Redis；支持 master/slave 多节点部署。
 - 🛠️ **现代技术栈** —— Go 后端搭配 TypeScript + Vite 前端，每次前端构建都会先做类型检查。
 
@@ -72,6 +72,8 @@ printf 'POSTGRES_PASSWORD=%s\nSESSION_SECRET=%s\n' "$(openssl rand -hex 32)" "$(
 docker compose up -d
 ```
 
+网页向导需要输入启动终端显示的 `SETUP_CODE`，或使用自行配置的安装码。默认 Compose 可通过 `docker compose logs a1o-platform` 查看。代码执行依赖 Linux 和可用的 Bubblewrap 隔离环境。详见[部署、运行诊断和发布验收](docs/release.md)。
+
 首次启动后打开 <http://localhost:3000/admin/setup> 创建 root 账号。无人值守部署时，可在首次启动前给容器传入 `INITIAL_ROOT_PASSWORD`。初始化后，从 <http://localhost:3000/> 打开 Studio，从 <http://localhost:3000/admin/> 打开管理控制台。更换容器时保留数据卷。对外提供服务时，配置 HTTPS 和固定的 `SESSION_SECRET`。
 
 默认 Compose 部署使用 PostgreSQL，数据保存在 `./data/postgres`。如需 SQLite 或连接已有 PostgreSQL、MySQL，使用 `docker compose -f docker-compose.external.yml up -d`，外部数据库通过 `SQL_DSN` 配置。Redis 可选。
@@ -110,7 +112,7 @@ Vite 将构建产物分别写入 `web/build/studio` 和 `web/build/admin`，Go �
 
 多节点部署时，所有节点应连接同一个 MySQL 或 PostgreSQL 数据库，使用相同的 `SESSION_SECRET`，并配置节点角色与缓存同步。具体可用配置以 [`common/config`](common/config) 中的代码为准。
 
-登录后，在 **渠道** 页面填写模型服务商密钥，再在 **令牌** 页面创建访问令牌。客户端按各自协议访问对应端点，同一令牌即可认证所有端点：
+登录后，在 **渠道** 页面填写模型服务商密钥，再在 **Studio → 账户 → API 密钥** 页面创建访问令牌。客户端按各自协议访问对应端点，同一令牌即可认证所有端点：
 
 | 客户端协议 | 端点 |
 | --- | --- |

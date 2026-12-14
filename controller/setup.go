@@ -1,7 +1,12 @@
 package controller
 
 import (
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/hex"
+	"fmt"
 	"net/http"
+	"os"
 	"strings"
 
 	"github.com/InfinRatio/a1o-platform/common"
@@ -10,7 +15,29 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+var installationCode string
+
+// Only the operator with access to the process console or configured secret
+// can claim a new installation. Never return the code in the status API.
+func PrepareSetup() error {
+	ready, err := model.Initialized()
+	if err != nil || ready {
+		return err
+	}
+	installationCode = os.Getenv("SETUP_CODE")
+	if installationCode == "" {
+		var key [16]byte
+		if _, err = rand.Read(key[:]); err != nil {
+			return err
+		}
+		installationCode = hex.EncodeToString(key[:])
+		fmt.Fprintln(os.Stderr, "/admin/setup • SETUP_CODE =", installationCode)
+	}
+	return nil
+}
+
 type setupRequest struct {
+	Code     string `json:"code"`
 	Username string `json:"username"`
 	Password string `json:"password"`
 	Email    string `json:"email"`
@@ -21,7 +48,7 @@ type setupRequest struct {
 // replaced through it; afterwards the ordinary login and user management
 // flows take over.
 func Setup(c *gin.Context) {
-	initialized, err := model.HasAnyUser()
+	initialized, err := model.Initialized()
 	if err != nil {
 		c.JSON(http.StatusOK, gin.H{"success": false, "message": "无法读取用户数据，请稍后再试"})
 		return
@@ -33,6 +60,10 @@ func Setup(c *gin.Context) {
 	var request setupRequest
 	if err := c.ShouldBindJSON(&request); err != nil {
 		c.JSON(http.StatusOK, gin.H{"success": false, "message": "无效的请求内容"})
+		return
+	}
+	if installationCode == "" || subtle.ConstantTimeCompare([]byte(request.Code), []byte(installationCode)) != 1 {
+		c.JSON(http.StatusOK, gin.H{"success": false, "message": "安装码无效，请检查 SETUP_CODE 或启动终端"})
 		return
 	}
 	username := strings.TrimSpace(request.Username)
@@ -67,8 +98,8 @@ func Setup(c *gin.Context) {
 		Email:       email,
 		Quota:       500000000000000,
 	}
-	if err := model.DB.Create(&root).Error; err != nil {
-		c.JSON(http.StatusOK, gin.H{"success": false, "message": "创建管理员账户失败: " + err.Error()})
+	if err := model.Bootstrap(&root, nil); err != nil {
+		c.JSON(http.StatusOK, gin.H{"success": false, "message": "创建管理员账户失败，请刷新并检查安装状态"})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": ""})

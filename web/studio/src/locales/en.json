@@ -1,4 +1,11 @@
 {
+  "access": {
+    "empty": "No models are enabled. Ask an administrator to configure a channel.",
+    "group": "No models for your group. Ask an administrator to check access.",
+    "quota": "No quota left. Top up or redeem a code.",
+    "context": "Context limit",
+    "unknown": "Unavailable"
+  },
   "models": {
     "search": "Search model names",
     "scope": "Scope",

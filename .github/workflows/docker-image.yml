@@ -29,7 +29,10 @@ jobs:
 
       - name: Save version info
         run: |
-          git describe --tags > VERSION 
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then echo "$GITHUB_REF_NAME" > VERSION; fi
+          if [[ "$GITHUB_REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "STABLE=true" >> "$GITHUB_ENV"
+          fi
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
@@ -50,9 +53,12 @@ jobs:
         with:
           flavor: latest=false
           tags: |
-            type=ref,event=branch
+            type=ref,event=branch,enable=${{ github.ref_name != 'latest' && github.ref_name != 'stable' && github.ref_name != 'beta' && github.ref_name != 'rc' }}
             type=ref,event=tag
-            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-alpha') && !contains(github.ref_name, '-preview') }}
+            type=raw,value=latest,enable=${{ env.STABLE == 'true' }}
+            type=raw,value=stable,enable=${{ env.STABLE == 'true' }}
+            type=raw,value=beta,enable=${{ github.ref_type == 'tag' && contains(github.ref_name, '-beta') }}
+            type=raw,value=rc,enable=${{ github.ref_type == 'tag' && contains(github.ref_name, '-rc') }}
           images: |
             ${{ contains(github.ref, 'alpha') && format('ghcr.io/{0}-alpha', github.repository) || format('ghcr.io/{0}', github.repository) }}
 
@@ -61,6 +67,7 @@ jobs:
         with:
           context: .
           platforms: ${{ contains(github.ref, 'alpha') && 'linux/amd64' || 'linux/amd64' }}
+          build-args: REVISION=${{ github.sha }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

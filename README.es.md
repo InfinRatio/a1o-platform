@@ -28,7 +28,7 @@ A1O Platform es una pasarela de IA derivada de [One API](https://github.com/song
 - 🔀 **Enrutamiento de solicitudes** — balanceo de carga entre canales, asignación de nombres de modelo, multiplicadores por grupo, conexión de cuentas de suscripción mediante OAuth (ChatGPT, Claude Code, Gemini CLI), prioridad configurable para las suscripciones y reintentos automáticos antes de enviar el primer byte al cliente.
 - 🤖 **Motor conversacional integrado** — Chat y Work comparten el ciclo de herramientas de [Norma v0.8.0](https://github.com/InfinRatio/norma-e/releases/tag/v0.8.0), con sesiones persistentes, ejecución aislada de código Python y Node (límites de recursos con rlimits y aislamiento de red) y servidores de herramientas MCP (Model Context Protocol).
 - 🧮 **Cuotas y facturación** — cuotas por token, registros de uso, códigos de canje, recargas y cálculo del coste de cada solicitud según las tarifas configuradas.
-- 🖥️ **Aplicaciones web** — Studio en `/` incluye Chat con un Playground multiprotocolo, tareas Work en segundo plano, una biblioteca de agentes, bibliotecas privadas de documentos y herramientas de imagen, vídeo y audio. La consola en `/admin/` gestiona canales, cuentas de proveedores, usuarios, tokens, registros y ajustes.
+- 🖥️ **Aplicaciones web** — Studio en `/` incluye Chat con un Playground multiprotocolo, tareas Work en segundo plano, una biblioteca de agentes, bibliotecas privadas de documentos y herramientas de imagen, vídeo y audio. La consola en `/admin/` gestiona canales, cuentas de proveedores, usuarios, registros y ajustes.
 - 💾 **Almacenamiento flexible** — PostgreSQL por defecto en Docker Compose, con soporte para SQLite y MySQL y Redis para la caché y la sincronización. Admite despliegues con un nodo principal y nodos secundarios.
 - 🛠️ **Tecnologías** — servidor en Go e interfaces en TypeScript con Vite. Cada compilación de las interfaces comienza con una comprobación de tipos.
 
@@ -69,6 +69,8 @@ printf 'POSTGRES_PASSWORD=%s\nSESSION_SECRET=%s\n' "$(openssl rand -hex 32)" "$(
 docker compose up -d
 ```
 
+Introduce en el asistente el `SETUP_CODE` configurado o el que aparece al arrancar (`docker compose logs a1o-platform`). La ejecución de código requiere Linux y Bubblewrap. Consulta la [guía de despliegue](docs/release.md).
+
 En el primer arranque, abre <http://localhost:3000/admin/setup> para crear la cuenta root. Para una instalación desatendida, pasa `INITIAL_ROOT_PASSWORD` al contenedor antes de iniciarlo por primera vez. Tras la inicialización, abre Studio en <http://localhost:3000/> o la consola en <http://localhost:3000/admin/>. Conserva el volumen de datos al sustituir el contenedor. Para un despliegue público, configura HTTPS y un valor persistente de `SESSION_SECRET`.
 
 El despliegue predeterminado de Compose inicia PostgreSQL y guarda sus datos en `./data/postgres`. Para SQLite o una base PostgreSQL o MySQL existente, ejecuta `docker compose -f docker-compose.external.yml up -d` y configura `SQL_DSN` para una base externa. Redis es opcional.
@@ -107,7 +109,7 @@ Define las variables de entorno antes de iniciar el servidor.
 
 Con varias instancias, conecta todos los nodos a la misma base MySQL o PostgreSQL, usa el mismo `SESSION_SECRET` y configura los roles de los nodos y la sincronización de la caché. Consulta el paquete [`common/config`](common/config) para conocer las opciones admitidas.
 
-Tras iniciar sesión, añade una clave de proveedor en **Canales** y crea un token de acceso en **Tokens**. El mismo token autentica a los clientes en todos los endpoints.
+Tras iniciar sesión, añade una clave de proveedor en **Canales** y crea un token de acceso en **Studio → Cuenta → Claves API**. El mismo token autentica a los clientes en todos los endpoints.
 
 | Formato del cliente | Endpoint |
 | --- | --- |

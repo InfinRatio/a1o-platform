@@ -18,6 +18,9 @@ func skipWithoutPython(t *testing.T) {
 
 func TestSandboxAppliesFdLimitWhenNetworkAllowed(t *testing.T) {
 	skipWithoutPython(t)
+	if !isolationReady(true) {
+		t.Skip("bubblewrap namespaces unavailable")
+	}
 	previousNetwork := config.ChatSandboxNetworkEnabled
 	config.ChatSandboxNetworkEnabled = true
 	t.Cleanup(func() { config.ChatSandboxNetworkEnabled = previousNetwork })
@@ -35,14 +38,14 @@ func TestSandboxAppliesFdLimitWhenNetworkAllowed(t *testing.T) {
 
 func TestSandboxAppliesProcessLimitWhenIsolated(t *testing.T) {
 	skipWithoutPython(t)
-	if _, ok := networkNamespaceFlags(); !ok {
-		t.Skip("当前环境不支持 unshare 网络命名空间，跳过")
+	if !isolationReady(false) {
+		t.Skip("当前环境不支持 bubblewrap 隔离，跳过")
 	}
 	if config.ChatSandboxNetworkEnabled {
 		t.Skip("默认网络隔离被全局配置关闭，跳过")
 	}
 
-	// RLIMIT_NPROC is accounted per user namespace, so inside unshare the
+	// RLIMIT_NPROC is accounted per user namespace, so inside the sandbox the
 	// cap must hold regardless of how many tasks the gateway UID runs.
 	sandbox := &Sandbox{}
 	output, err := sandbox.Execute(context.Background(), "python",
@@ -58,6 +61,9 @@ func TestSandboxAppliesProcessLimitWhenIsolated(t *testing.T) {
 func TestSandboxNodeHeapCap(t *testing.T) {
 	if _, err := exec.LookPath("node"); err != nil {
 		t.Skip("本机没有 node，跳过")
+	}
+	if !isolationReady(true) {
+		t.Skip("bubblewrap namespaces unavailable")
 	}
 	previousNetwork := config.ChatSandboxNetworkEnabled
 	config.ChatSandboxNetworkEnabled = true
@@ -75,8 +81,8 @@ func TestSandboxNodeHeapCap(t *testing.T) {
 
 func TestSandboxBlocksNetworkByDefault(t *testing.T) {
 	skipWithoutPython(t)
-	if _, ok := networkNamespaceFlags(); !ok {
-		t.Skip("当前环境不支持 unshare 网络命名空间，跳过")
+	if !isolationReady(false) {
+		t.Skip("当前环境不支持 bubblewrap 隔离，跳过")
 	}
 	if config.ChatSandboxNetworkEnabled {
 		t.Skip("默认网络隔离被全局配置关闭，跳过")
@@ -89,6 +95,28 @@ func TestSandboxBlocksNetworkByDefault(t *testing.T) {
 		t.Fatal("沙箱默认应无网络连接，但 socket 连接成功了")
 	}
 	if strings.Contains(err.Error(), "网络隔离不可用") {
-		t.Fatalf("unshare 探测通过但执行失败: %v", err)
+		t.Fatalf("bubblewrap 探测通过但执行失败: %v", err)
+	}
+}
+
+func TestSandboxRequiresIsolation(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	if (&Sandbox{}).Available() {
+		t.Fatal("missing isolation provider must disable the tool")
+	}
+	if _, err := (&Sandbox{}).Execute(t.Context(), "python", "print(42)"); err == nil {
+		t.Fatal("unexpected fallback")
+	}
+}
+
+func TestSandboxCannotSeeGatewayFiles(t *testing.T) {
+	skipWithoutPython(t)
+	if !isolationReady(false) {
+		t.Skip("bubblewrap namespaces unavailable")
+	}
+	dir := t.TempDir()
+	out, err := (&Sandbox{}).Execute(t.Context(), "python", "import os\nprint(os.path.exists('"+dir+"'))")
+	if err != nil || strings.TrimSpace(out) != "False" {
+		t.Fatalf("expected private filesystem: %q %v", out, err)
 	}
 }

@@ -97,3 +97,22 @@ func TestDashboardModelList(t *testing.T) {
 		require.Empty(t, channelId2Models[kind], "kind %d must not ship stale presets", kind)
 	}
 }
+
+func TestAddBoundChannelWithoutProviderKey(t *testing.T) {
+	db := setupChannelTypeTest(t)
+	require.NoError(t, db.AutoMigrate(&model.UpstreamAccount{}))
+	account := model.UpstreamAccount{Profile: "chatgpt_plan_public", Name: "fixture"}
+	require.NoError(t, db.Create(&account).Error)
+	body := fmt.Sprintf(`{"type":1,"name":"bound","upstream_account_id":%d,"models":"gpt-4o","group":"default"}`, account.Id)
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/channel/", strings.NewReader(body))
+	AddChannel(c)
+	var result map[string]any
+	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &result))
+	require.Equal(t, true, result["success"], result)
+	var channel model.Channel
+	require.NoError(t, db.First(&channel).Error)
+	require.Empty(t, channel.Key)
+	require.Equal(t, &account.Id, channel.UpstreamAccountID)
+}

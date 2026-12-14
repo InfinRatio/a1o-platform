@@ -2,6 +2,7 @@ package model
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"github.com/InfinRatio/a1o-platform/common"
 	"github.com/InfinRatio/a1o-platform/common/config"
@@ -13,6 +14,7 @@ import (
 	"gorm.io/driver/postgres"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 	"os"
 	"strings"
 	"time"
@@ -21,65 +23,102 @@ import (
 var DB *gorm.DB
 var LOG_DB *gorm.DB
 
-// HasAnyUser reports whether the installation already has an account; a
-// fresh database routes the operator through the /setup wizard instead.
-func HasAnyUser() (bool, error) {
-	var count int64
-	err := DB.Model(&User{}).Count(&count).Error
-	return count > 0, err
+// Installation is a permanent singleton. Its primary key serializes the
+// wizard and headless bootstrap across all nodes, even on an empty database.
+type Installation struct {
+	ID int `gorm:"primaryKey;autoIncrement:false"`
 }
 
-func CreateRootAccountIfNeed() error {
-	var user User
-	//if user.Status != util.UserStatusEnabled {
-	if err := DB.First(&user).Error; err != nil {
-		password := config.InitialRootPassword
-		if password == "" {
-			// Without INITIAL_ROOT_PASSWORD the operator picks the root
-			// password through the /setup wizard on the first console
-			// visit. Headless deployments that never open a browser must
-			// set the variable; minting a password here and burying it in
-			// the logs serves nobody.
-			logger.SysLog("no user exists: open the console to create the root account via /setup, or set INITIAL_ROOT_PASSWORD for headless bootstrap")
-			return nil
+func Initialized() (bool, error) {
+	var count int64
+	if err := DB.Model(&Installation{}).Where("id = ?", 1).Count(&count).Error; err != nil {
+		return false, err
+	}
+	if count > 0 {
+		return true, nil
+	}
+	return hasUsers(DB)
+}
+
+func hasUsers(db *gorm.DB) (bool, error) {
+	var ids []int
+	err := db.Model(&User{}).Limit(1).Pluck("id", &ids).Error
+	return len(ids) > 0, err
+}
+
+var ErrInitialized = errors.New("系统已初始化")
+
+func Bootstrap(root *User, token *Token) error {
+	return DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(&Installation{ID: 1}).Error; err != nil {
+			return err
 		}
-		logger.SysLog("no user exists, creating root user with the password from INITIAL_ROOT_PASSWORD")
-		hashedPassword, err := common.Password2Hash(password)
+		exists, err := hasUsers(tx)
 		if err != nil {
 			return err
 		}
-		accessToken := random.GetUUID()
-		if config.InitialRootAccessToken != "" {
-			accessToken = config.InitialRootAccessToken
+		if exists {
+			return ErrInitialized
 		}
-		rootUser := User{
-			Username:    "root",
-			Password:    hashedPassword,
-			Role:        RoleRootUser,
-			Status:      UserStatusEnabled,
-			DisplayName: "Root User",
-			AccessToken: accessToken,
-			Quota:       500000000000000,
+		if err = tx.Create(root).Error; err != nil {
+			return err
 		}
-		DB.Create(&rootUser)
-		if config.InitialRootToken != "" {
-			logger.SysLog("creating initial root token as requested")
-			token := Token{
-				Id:             1,
-				UserId:         rootUser.Id,
-				Key:            config.InitialRootToken,
-				Status:         TokenStatusEnabled,
-				Name:           "Initial Root Token",
-				CreatedTime:    helper.GetTimestamp(),
-				AccessedTime:   helper.GetTimestamp(),
-				ExpiredTime:    -1,
-				RemainQuota:    500000000000000,
-				UnlimitedQuota: true,
-			}
-			DB.Create(&token)
+		if token != nil {
+			token.UserId = root.Id
+			return tx.Create(token).Error
+		}
+		return nil
+	})
+}
+
+func CreateRootAccountIfNeed() error {
+	done, err := Initialized()
+	if err != nil || done {
+		return err
+	}
+	password := config.InitialRootPassword
+	if password == "" {
+		return nil
+	}
+	logger.SysLog("no user exists, creating root user with the password from INITIAL_ROOT_PASSWORD")
+	hashedPassword, err := common.Password2Hash(password)
+	if err != nil {
+		return err
+	}
+	accessToken := random.GetUUID()
+	if config.InitialRootAccessToken != "" {
+		accessToken = config.InitialRootAccessToken
+	}
+	rootUser := User{
+		Username:    "root",
+		Password:    hashedPassword,
+		Role:        RoleRootUser,
+		Status:      UserStatusEnabled,
+		DisplayName: "Root User",
+		AccessToken: accessToken,
+		Quota:       500000000000000,
+	}
+	var token *Token
+	if config.InitialRootToken != "" {
+		logger.SysLog("creating initial root token as requested")
+		token = &Token{
+			Key:            config.InitialRootToken,
+			Status:         TokenStatusEnabled,
+			Name:           "Initial Root Token",
+			CreatedTime:    helper.GetTimestamp(),
+			AccessedTime:   helper.GetTimestamp(),
+			ExpiredTime:    -1,
+			RemainQuota:    500000000000000,
+			UnlimitedQuota: true,
 		}
 	}
-	return nil
+	err = Bootstrap(&rootUser, token)
+	if err != nil {
+		if installed, check := Initialized(); check == nil && installed {
+			return nil
+		}
+	}
+	return err
 }
 
 func chooseDB(envName string) (*gorm.DB, error) {
@@ -174,6 +213,16 @@ func migrateDB() error {
 	}
 	if err = DB.AutoMigrate(&User{}); err != nil {
 		return err
+	}
+	if err = DB.AutoMigrate(&Installation{}); err != nil {
+		return err
+	}
+	if exists, e := hasUsers(DB); e != nil {
+		return e
+	} else if exists {
+		if err = DB.Clauses(clause.OnConflict{DoNothing: true}).Create(&Installation{ID: 1}).Error; err != nil {
+			return err
+		}
 	}
 	if err = DB.AutoMigrate(&Option{}); err != nil {
 		return err

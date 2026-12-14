@@ -127,6 +127,13 @@ func DeleteUserById(id int) (err error) {
 }
 
 func (user *User) Insert(ctx context.Context, inviterId int) error {
+	ready, checkErr := Initialized()
+	if checkErr != nil {
+		return checkErr
+	}
+	if !ready {
+		return errors.New("请先完成管理员初始化")
+	}
 	var err error
 	if user.Password != "" {
 		user.Password, err = common.Password2Hash(user.Password)

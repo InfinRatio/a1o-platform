@@ -92,7 +92,7 @@ const OtherSetting = () => {
       'https://api.github.com/repos/InfinRatio/a1o-platform/releases/latest'
     );
     const { tag_name, body } = res.data;
-    if (tag_name === import.meta.env.REACT_APP_VERSION) {
+    if (tag_name === JSON.parse(localStorage.getItem('status') || '{}').version) {
       showSuccess(`已是最新版本：${tag_name}`);
     } else {
       setUpdateData({

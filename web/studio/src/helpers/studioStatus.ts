@@ -1,5 +1,7 @@
 export interface StudioStatus {
   initialized?: boolean;
+  version?: string;
+  revision?: string;
   system_name?: string;
   logo?: string;
   quota_per_unit?: number;

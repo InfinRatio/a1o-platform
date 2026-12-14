@@ -127,3 +127,22 @@ code {
     opacity: 0;
   }
 }
+
+.setup-guide {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  padding: 16px 20px;
+  margin-bottom: 20px;
+  border-radius: 10px;
+  background: #edf9fa;
+  color: #155e66;
+}
+.setup-guide a:hover { text-decoration: underline; }
+.custom-footer .custom-footer-inner { font-size: 12px; color: #596674; }
+.metric-row > .ant-space-item {
+  flex: 1 1 160px;
+  padding: 10px 16px;
+  border-inline-start: 2px solid #d5ebed;
+}

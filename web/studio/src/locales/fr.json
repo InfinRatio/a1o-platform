@@ -1,4 +1,11 @@
 {
+  "access": {
+    "empty": "Aucun modèle activé. Contactez un administrateur.",
+    "group": "Aucun modèle pour votre groupe. Contactez un administrateur.",
+    "quota": "Quota épuisé. Rechargez votre compte.",
+    "context": "Contexte maximal",
+    "unknown": "Non fourni"
+  },
   "models": {
     "search": "Rechercher par nom",
     "scope": "Périmètre",

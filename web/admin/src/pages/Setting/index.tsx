@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Card, Tabs } from 'antd';
+import Diagnostics from '../../components/Diagnostics';
 import SystemSetting from '../../components/SystemSetting';
 import { isRoot } from '../../helpers';
 import OtherSetting from '../../components/OtherSetting';
@@ -22,6 +23,7 @@ const Setting = () => {
 
   if (isRoot()) {
     items.push(
+      { key: 'diagnostics', label: t('release.diagnostics'), children: <Diagnostics /> },
       {
         key: 'operation',
         label: t('setting.tabs.operation'),
@@ -52,7 +54,7 @@ const Setting = () => {
 
   return (
     <Card title={t('setting.title')}>
-      <Tabs items={items} destroyInactiveTabPane />
+      <Tabs defaultActiveKey={isRoot() && new URLSearchParams(location.search).get('tab') === 'operation' ? 'operation' : 'personal'} items={items} destroyInactiveTabPane />
     </Card>
   );
 };

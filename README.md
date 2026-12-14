@@ -28,7 +28,7 @@ A1O Platform is an independently maintained AI gateway, originally derived from 
 - 🔀 **Smart routing** — channel load balancing, model mappings, group rates, OAuth-connected subscription accounts (ChatGPT plans, Claude Code, Gemini CLI), subscription-first routing policies, and automatic retries before the first byte reaches the client.
 - 🤖 **Built-in chat runtime** — a [Norma v0.8.0](https://github.com/InfinRatio/norma-e/releases/tag/v0.8.0) tool loop shared by Chat and Work, with persistent sessions, sandboxed Python and Node code execution (rlimits plus network isolation), and Model Context Protocol (MCP) tool servers.
 - 🧮 **Quota and billing** — per-token quotas, usage logs, redemption codes, top-up, and rate-based settlement for every request.
-- 🖥️ **Web apps** — Studio at `/` includes Chat with a multi-protocol Playground, background Work tasks, an agent library, private document libraries, and image, video, and audio tools. The console at `/admin/` manages channels, upstream accounts, users, tokens, logs, and settings.
+- 🖥️ **Web apps** — Studio at `/` includes Chat with a multi-protocol Playground, background Work tasks, an agent library, private document libraries, and image, video, and audio tools. The console at `/admin/` manages channels, upstream accounts, users, logs, and settings.
 - 💾 **Flexible storage** — PostgreSQL by default in Docker Compose; SQLite and MySQL are also supported; Redis for caching and synchronization; master/slave multi-node deployments.
 - 🛠️ **Modern stack** — a Go backend with TypeScript and Vite frontends; every frontend build runs its type check first.
 
@@ -72,6 +72,8 @@ printf 'POSTGRES_PASSWORD=%s\nSESSION_SECRET=%s\n' "$(openssl rand -hex 32)" "$(
 docker compose up -d
 ```
 
+For the web wizard enter the SETUP_CODE from the current server console or your configured secret. With Compose, read it using `docker compose logs a1o-platform`. Code execution requires Linux and a working Bubblewrap environment. See the [deployment and release checks](docs/release.md).
+
 Open <http://localhost:3000/admin/setup> on first launch to create the root account. For unattended setup, pass `INITIAL_ROOT_PASSWORD` to the container before its first start. Once initialized, open Studio at <http://localhost:3000/> or the admin console at <http://localhost:3000/admin/>. Keep the data volume when replacing the container. For a public deployment, configure HTTPS and a persistent `SESSION_SECRET`.
 
 The default Compose deployment starts PostgreSQL and stores its data in `./data/postgres`. For SQLite or an existing PostgreSQL or MySQL database, use `docker compose -f docker-compose.external.yml up -d` and set `SQL_DSN` for external databases. Redis is optional.
@@ -110,7 +112,7 @@ Set environment variables before starting the server. Common settings are:
 
 For multiple instances, point every node at the same MySQL or PostgreSQL database, use the same `SESSION_SECRET`, and configure node roles and cache synchronization. The source of truth for supported settings is the [`common/config`](common/config) package.
 
-After signing in, add a provider key on **Channels**, then create an access token on **Tokens**. Clients speak their native format at the matching endpoint, and the same token authenticates all of them:
+After signing in, add a provider key on **Channels**, then create an access token on **Studio → Account → API keys**. Clients speak their native format at the matching endpoint, and the same token authenticates all of them:
 
 | Client format | Endpoint |
 | --- | --- |

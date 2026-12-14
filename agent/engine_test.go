@@ -303,7 +303,10 @@ func TestSandboxExecutesPython(t *testing.T) {
 	}
 	// These checks exercise execution mechanics (output capture, exit codes),
 	// not isolation, so they opt into the network-allowed path and stay
-	// independent of host unshare support.
+	// independent of network namespace support.
+	if !isolationReady(true) {
+		t.Skip("bubblewrap namespaces unavailable")
+	}
 	previousNetwork := config.ChatSandboxNetworkEnabled
 	config.ChatSandboxNetworkEnabled = true
 	t.Cleanup(func() { config.ChatSandboxNetworkEnabled = previousNetwork })
@@ -327,6 +330,9 @@ func TestSandboxTimesOutInfiniteLoop(t *testing.T) {
 	previousTimeout := config.ChatSandboxTimeoutSeconds
 	config.ChatSandboxTimeoutSeconds = 1
 	t.Cleanup(func() { config.ChatSandboxTimeoutSeconds = previousTimeout })
+	if !isolationReady(true) {
+		t.Skip("bubblewrap namespaces unavailable")
+	}
 	previousNetwork := config.ChatSandboxNetworkEnabled
 	config.ChatSandboxNetworkEnabled = true
 	t.Cleanup(func() { config.ChatSandboxNetworkEnabled = previousNetwork })

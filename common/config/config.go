@@ -100,7 +100,7 @@ var ChatSandboxEnabled = false
 
 // ChatSandboxNetworkEnabled allows sandboxed code to reach the network. The
 // default (false) launches every run in a network namespace with no
-// connectivity and fails closed on hosts without unshare support.
+// connectivity. Both modes require Bubblewrap isolation.
 var ChatSandboxNetworkEnabled = false
 var ChatSandboxTimeoutSeconds = 30
 var ChatContextBudgetTokens = 32000

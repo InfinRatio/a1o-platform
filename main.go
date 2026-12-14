@@ -4,7 +4,9 @@ import (
 	"embed"
 	"fmt"
 	"os"
+	"runtime/debug"
 	"strconv"
+	"strings"
 
 	"github.com/gin-contrib/sessions"
 	"github.com/gin-contrib/sessions/cookie"
@@ -33,7 +35,20 @@ import (
 //go:embed web/build/*
 var buildFS embed.FS
 
+//go:embed VERSION
+var sourceVersion string
+
 func main() {
+	if v := strings.TrimSpace(sourceVersion); common.Version == "dev" && v != "" {
+		common.Version = v
+	}
+	if info, ok := debug.ReadBuildInfo(); ok && common.Revision == "unknown" {
+		for _, s := range info.Settings {
+			if s.Key == "vcs.revision" {
+				common.Revision = s.Value
+			}
+		}
+	}
 	common.Init()
 	logger.SetupLogger()
 	logger.SysLogf("A1O Platform %s started", common.Version)
@@ -65,6 +80,9 @@ func main() {
 	err = model.CreateRootAccountIfNeed()
 	if err != nil {
 		logger.FatalLog("database init error: " + err.Error())
+	}
+	if err = controller.PrepareSetup(); err != nil {
+		logger.FatalLog(err.Error())
 	}
 	defer func() {
 		err := model.CloseDB()
@@ -147,7 +165,7 @@ func main() {
 		port = strconv.Itoa(*common.Port)
 	}
 	logger.SysLogf("server started on http://localhost:%s", port)
-	err = server.Run(":" + port)
+	err = server.Run(os.Getenv("LISTEN_HOST") + ":" + port)
 	if err != nil {
 		logger.FatalLog("failed to start HTTP server: " + err.Error())
 	}

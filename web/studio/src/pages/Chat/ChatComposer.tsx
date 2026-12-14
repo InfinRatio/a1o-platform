@@ -19,6 +19,8 @@ interface ChatComposerProps {
   onSend: () => void;
   onStop: () => void;
   streaming: boolean;
+  busy?: boolean;
+  disabled?: boolean;
   files: ChatFile[];
   selectedFileIds: number[];
   onToggleFile: (id: number) => void;
@@ -34,6 +36,8 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
   onSend,
   onStop,
   streaming,
+  disabled,
+  busy,
   files,
   selectedFileIds,
   onToggleFile,
@@ -48,7 +52,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
   const handleKeyDown = (event: React.KeyboardEvent) => {
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
-      if (!streaming) {
+      if (!streaming && !disabled) {
         onSend();
       }
     }
@@ -102,6 +106,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
           />
         </div>
         <Textarea
+          readOnly={busy}
           value={value}
           onChange={(event) => onChange(event.target.value)}
           onKeyDown={handleKeyDown}
@@ -115,7 +120,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
         ) : (
           <Button
             onClick={onSend}
-            disabled={!value.trim() && selectedFileIds.length === 0}
+            disabled={busy || disabled || (!value.trim() && selectedFileIds.length === 0)}
           >
             <Send /> {t('chat.send')}
           </Button>

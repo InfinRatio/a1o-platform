@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Card, Divider, Space, Tag, Typography } from 'antd';
 import { Link } from 'react-router-dom';
 
-import { API, isAdmin } from '../helpers';
+import { API, isAdmin, isRoot } from '../helpers';
 import { renderQuota } from '../helpers/render';
 
 interface WindowStats {
@@ -32,7 +32,7 @@ interface BusinessData {
 }
 
 const statValueStyle = { fontSize: '1.6em', fontWeight: 600, lineHeight: 1.3 };
-const statLabelStyle = { color: '#999', fontSize: '0.85em' };
+const statLabelStyle = { color: '#596674', fontSize: '0.85em' };
 
 // BusinessOverview is the administrator's first screen: what the deployment
 // charged, what users paid in, who used it, and which upstreams need attention.
@@ -72,6 +72,16 @@ const BusinessOverview = () => {
 
   return (
     <Card className='chart-card' style={{ marginBottom: '1em' }}>
+      {data.week.requests === 0 && (
+        <div className='setup-guide'>
+          <strong>{t('release.start')}</strong>
+          <Link to='/channel/add'>1. {t('channel.buttons.add')}</Link>
+          {isRoot() && <Link to='/setting?tab=operation'>{t('release.pricing')}</Link>}
+          <Link to='/channel'>2. {t('release.test')}</Link>
+          <a href='/account?tab=tokens'>3. {t('release.key')}</a>
+          <a href='/chat'>4. {t('release.call')}</a>
+        </div>
+      )}
       <Typography.Title level={4}>
         {t('business.title')}
         {attention > 0 && (
@@ -84,9 +94,9 @@ const BusinessOverview = () => {
         {t('business.costNotice')}
       </Typography.Paragraph>
 
-      <Space size={48} wrap style={{ display: 'flex', marginTop: 8 }}>
+      <Space className='metric-row' size={16} wrap style={{ display: 'flex', marginTop: 8 }}>
         <div>
-          <div style={{ ...statValueStyle, color: '#1677ff' }}>
+          <div style={{ ...statValueStyle, color: '#087887' }}>
             {renderQuota(data.today.consumed_quota, t)}
           </div>
           <div style={statLabelStyle}>{t('business.todayConsumed')}</div>
@@ -109,7 +119,7 @@ const BusinessOverview = () => {
 
       <Divider />
 
-      <Space size={48} wrap style={{ display: 'flex' }}>
+      <Space className='metric-row' size={16} wrap style={{ display: 'flex' }}>
         <div>
           <div style={{ ...statValueStyle, fontSize: '1.3em' }}>
             {renderQuota(data.week.consumed_quota, t)}
@@ -182,7 +192,7 @@ const BusinessOverview = () => {
                     style={{
                       padding: '4px 0',
                       textAlign: 'right',
-                      color: '#999',
+                      color: '#596674',
                     }}
                   >
                     {model.requests}
@@ -191,7 +201,7 @@ const BusinessOverview = () => {
               ))}
               {topModels.length === 0 && (
                 <tr>
-                  <td style={{ color: '#999' }}>{t('business.noUsageToday')}</td>
+                  <td style={{ color: '#596674' }}>{t('business.noUsageToday')}</td>
                 </tr>
               )}
             </tbody>

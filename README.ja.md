@@ -28,7 +28,7 @@ A1O Platform は [One API](https://github.com/songquanpeng/one-api) から派生
 - 🔀 **スマートルーティング** — チャネルの負荷分散、モデル名マッピング、グループ別倍率、OAuth で接続したサブスクリプションアカウント（ChatGPT プラン、Claude Code、Gemini CLI）、サブスクリプション優先のルーティングポリシー、最初のバイトがクライアントに届く前の自動リトライ。
 - 🤖 **内蔵チャットランタイム** — Chat と Work で [Norma v0.8.0](https://github.com/InfinRatio/norma-e/releases/tag/v0.8.0) のツールループを共有。永続化されたセッション、サンドボックス化した Python / Node コード実行（rlimits による資源制限とネットワーク分離）、MCP（Model Context Protocol）ツールサーバーをサポート。
 - 🧮 **利用枠と課金** — トークンごとの利用枠、利用ログ、引換コード、チャージ、すべてのリクエストを倍率に基づいて正確に精算。
-- 🖥️ **Web アプリ** — `/` の Studio でマルチプロトコル Playground 付きチャット、バックグラウンドタスク、エージェント、非公開の資料ライブラリ、画像・動画・音声ツールを利用できます。`/admin/` の管理コンソールではチャネル、上流アカウント、ユーザー、トークン、ログ、設定を管理します。
+- 🖥️ **Web アプリ** — `/` の Studio でマルチプロトコル Playground 付きチャット、バックグラウンドタスク、エージェント、非公開の資料ライブラリ、画像・動画・音声ツールを利用できます。`/admin/` の管理コンソールではチャネル、上流アカウント、ユーザー、ログ、設定を管理します。
 - 💾 **柔軟なストレージ** — Docker Compose の既定は PostgreSQL。SQLite と MySQL にも対応、キャッシュと同期には Redis を利用可能。master/slave のマルチノード構成にも対応。
 - 🛠️ **モダンな技術スタック** — Go バックエンドと TypeScript + Vite フロントエンド。フロントエンドのビルド前には必ず型チェックを実行。
 
@@ -69,6 +69,8 @@ printf 'POSTGRES_PASSWORD=%s\nSESSION_SECRET=%s\n' "$(openssl rand -hex 32)" "$(
 docker compose up -d
 ```
 
+初期設定画面で、指定した `SETUP_CODE` または起動時に表示されるコード（`docker compose logs a1o-platform`）を入力します。コード実行には Linux と Bubblewrap が必要です。[運用ガイド](docs/release.md)を参照してください。
+
 初回起動後に <http://localhost:3000/admin/setup> を開き、root アカウントを作成します。無人セットアップでは、コンテナの初回起動前に `INITIAL_ROOT_PASSWORD` を渡します。初期化後は <http://localhost:3000/> で Studio、<http://localhost:3000/admin/> で管理コンソールを開けます。コンテナを交換するときはデータボリュームを維持してください。公開環境では HTTPS と固定の `SESSION_SECRET` を設定します。
 
 既定の Compose デプロイは PostgreSQL を起動し、データを `./data/postgres` に保存します。SQLite または既存の PostgreSQL / MySQL を利用するには `docker compose -f docker-compose.external.yml up -d` を使用し、外部データベースには `SQL_DSN` を設定します。Redis は任意です。
@@ -107,7 +109,7 @@ Vite は `web/build/studio` と `web/build/admin` に成果物を出力し、Go 
 
 マルチノード構成では、すべてのノードを同じ MySQL / PostgreSQL データベースに接続し、同じ `SESSION_SECRET` を共有して、ノードの役割とキャッシュ同期を設定してください。設定の正確な一覧は [`common/config`](common/config) のコードを参照してください。
 
-ログイン後、**チャネル** ページでプロバイダーのキーを登録し、**トークン** ページでアクセストークンを作成します。クライアントはそれぞれの形式で対応するエンドポイントにアクセスし、同じトークンがすべてのエンドポイントで使えます:
+ログイン後、**チャネル** ページでプロバイダーのキーを登録し、**Studio → アカウント → API キー** ページでアクセストークンを作成します。クライアントはそれぞれの形式で対応するエンドポイントにアクセスし、同じトークンがすべてのエンドポイントで使えます:
 
 | クライアント形式 | エンドポイント |
 | --- | --- |

@@ -1,4 +1,11 @@
 {
+  "access": {
+    "empty": "Keine Modelle aktiviert. Bitte den Administrator kontaktieren.",
+    "group": "Keine Modelle für Ihre Gruppe. Bitte den Administrator kontaktieren.",
+    "quota": "Guthaben aufgebraucht. Bitte aufladen.",
+    "context": "Kontextlimit",
+    "unknown": "Keine Angabe"
+  },
   "models": {
     "search": "Modellnamen suchen",
     "scope": "Modellauswahl",

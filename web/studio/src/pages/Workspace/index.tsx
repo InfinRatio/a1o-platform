@@ -45,9 +45,14 @@ const Workspace: React.FC = () => {
         <p className='text-muted-foreground mt-1 text-sm'>{t('workspace.tagline')}</p>
       </div>
 
-      <KnowledgeLibraries />
+      <nav className='mb-6 flex gap-5 text-sm font-medium text-cyan-700'>
+        <a href='#libraries'>{t('knowledge.title')}</a>
+        <a href='#runs'>{t('workspace.runsSection')}</a>
+        <a href='#assets'>{t('workspace.assetsSection')}</a>
+      </nav>
+      <section id='libraries' className='scroll-mt-32'><KnowledgeLibraries /></section>
 
-      <h2 className='mb-3 text-sm font-medium text-muted-foreground'>{t('workspace.runsSection')}</h2>
+      <h2 id='runs' className='scroll-mt-32 mb-3 text-sm font-medium text-muted-foreground'>{t('workspace.runsSection')}</h2>
       {runList.loading ? (
         <ListLoading />
       ) : runList.failed ? (
@@ -103,7 +108,7 @@ const Workspace: React.FC = () => {
       )}
 
       {!runList.loading && !runList.failed && <ListPages page={runList.page} more={runList.more} onPage={runList.setPage} />}
-      <h2 className='mb-3 mt-6 text-sm font-medium text-muted-foreground'>{t('workspace.assetsSection')}</h2>
+      <h2 id='assets' className='scroll-mt-32 mb-3 mt-6 text-sm font-medium text-muted-foreground'>{t('workspace.assetsSection')}</h2>
       {fileList.loading ? (
         <ListLoading cards />
       ) : fileList.failed ? (

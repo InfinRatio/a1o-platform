@@ -1,7 +1,9 @@
 package controller
 
 import (
+	"encoding/json"
 	"net/http"
+	"os"
 	"strings"
 
 	"github.com/InfinRatio/a1o-platform/common/ctxkey"
@@ -12,11 +14,12 @@ import (
 )
 
 type catalogModel struct {
-	Name     string          `json:"name"`
-	Category string          `json:"category"`
-	Groups   []string        `json:"groups"`
-	Usable   bool            `json:"usable"`
-	Price    *catalogPricing `json:"price,omitempty"`
+	ContextTokens int64           `json:"context_tokens,omitempty"`
+	Name          string          `json:"name"`
+	Category      string          `json:"category"`
+	Groups        []string        `json:"groups"`
+	Usable        bool            `json:"usable"`
+	Price         *catalogPricing `json:"price,omitempty"`
 }
 
 type catalogPricing struct {
@@ -39,6 +42,12 @@ func GetStudioModelCatalog(c *gin.Context) {
 		return
 	}
 
+	var limits map[string]int64
+	if raw := os.Getenv("MODEL_CONTEXT_LIMITS"); raw != "" {
+		if json.Unmarshal([]byte(raw), &limits) != nil {
+			limits = nil
+		}
+	}
 	models := make([]catalogModel, 0)
 	groupRatio := billingratio.GetGroupRatio(group)
 	for _, row := range rows {
@@ -46,6 +55,9 @@ func GetStudioModelCatalog(c *gin.Context) {
 			models = append(models, catalogModel{Name: row.Model, Category: catalogCategory(row.Model)})
 		}
 		entry := &models[len(models)-1]
+		if limit := limits[row.Model]; limit > 0 {
+			entry.ContextTokens = limit
+		}
 		entry.Groups = append(entry.Groups, row.Group)
 		if row.Group == group {
 			entry.Usable = true
