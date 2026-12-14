@@ -131,6 +131,6 @@ jobs:
           docker build --build-arg REVISION="$GITHUB_SHA" -t a1o-smoke .
           docker run -d --name smoke -p 127.0.0.1:19091:3000 -e INITIAL_ROOT_PASSWORD="$(openssl rand -hex 10)" a1o-smoke
           trap 'docker stop smoke' EXIT
-          curl --retry 20 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:19091/api/status | jq -e --arg sha "$GITHUB_SHA" '.success and .data.initialized and .data.revision == $sha'
+          curl --retry 20 --retry-delay 1 --retry-all-errors --max-time 5 -fsS http://127.0.0.1:19091/api/status | jq -e --arg sha "$GITHUB_SHA" '.success and .data.initialized and .data.revision == $sha'
           curl -fsS http://127.0.0.1:19091/admin/ | grep -q '<script'
           curl -fsS http://127.0.0.1:19091/ | grep -q '<script'
