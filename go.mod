@@ -4,7 +4,7 @@ go 1.27.0
 
 require (
 	cloud.google.com/go/iam v1.13.0
-	github.com/InfinRatio/norma-e v0.8.0
+	github.com/InfinRatio/norma-e v0.10.0
 	github.com/anthropics/anthropic-sdk-go v1.76.0
 	github.com/aws/aws-sdk-go-v2 v1.47.0
 	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.7.20

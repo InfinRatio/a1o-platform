@@ -2,9 +2,12 @@ package agent
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/InfinRatio/norma-e/llm"
+	"github.com/InfinRatio/norma-e/permission"
+	"github.com/InfinRatio/norma-e/subagent"
 
 	"github.com/InfinRatio/a1o-platform/common/config"
 	"github.com/InfinRatio/a1o-platform/model"
@@ -150,6 +153,101 @@ func TestSubagentRegistryExcludesControlTools(t *testing.T) {
 	for _, tool := range registry.List() {
 		if tool.Name() == CompleteTaskToolName || tool.Name() == subagentToolName {
 			t.Fatalf("control tool %q must not reach subagents", tool.Name())
+		}
+	}
+}
+
+func TestRelayProviderSignedCallsAcrossChildren(t *testing.T) {
+	usage := native.Usage{Input: 100, CacheRead: 40, CacheCreation: 15, Output: 20}
+	want := llm.Usage{InputTokens: 100, CacheReadTokens: 40, CacheWriteTokens: 15, OutputTokens: 20}
+	call := func(id string) Item {
+		return Item{Type: ItemFunctionCall, CallID: id, Name: "search", Arguments: "{}", ThoughtSignature: "sig-" + id}
+	}
+	invoker := &fakeInvoker{results: []InvokeResult{
+		{InvocationID: 7, Items: []Item{call("a"), call("b")}, Usage: usage},
+		{InvocationID: 8, Items: []Item{call("c")}, Usage: usage},
+	}}
+	p := &relayProvider{executor: invoker}
+	acc := llm.NewAccumulator()
+	for event, err := range p.Stream(t.Context(), llm.CompletionRequest{}) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		acc.Add(event)
+	}
+	first := acc.Message()
+	second, _, got, err := p.Complete(t.Context(), llm.CompletionRequest{})
+	if err != nil || got != want || acc.Usage != want {
+		t.Fatalf("usage stream=%+v complete=%+v err=%v", acc.Usage, got, err)
+	}
+	if len(first.Content) != 2 || len(second.Content) != 1 {
+		t.Fatalf("unexpected messages %+v %+v", first, second)
+	}
+	for i, block := range []llm.ContentBlock{second.Content[0], first.Content[1], first.Content[0]} {
+		id := []string{"c", "b", "a"}[i]
+		result := llm.ToolResultText(block.ID, "ok", false)
+		items := p.messagesToItems([]llm.Message{
+			{Role: llm.RoleAssistant, Content: []llm.ContentBlock{block}},
+			{Role: llm.RoleUser, Content: []llm.ContentBlock{result}},
+		})
+		if len(items) != 2 || items[0].CallID != id || items[1].CallID != id || items[0].ThoughtSignature != "sig-"+id || p.lookupCall(block.ID).invocationID != []int{8, 7, 7}[i] {
+			t.Fatalf("wrong replay for %s: %+v", id, items)
+		}
+	}
+}
+
+func TestNormaMediaReplay(t *testing.T) {
+	image := llm.ImageBlock("image/png", "YQ==")
+	blocks := []llm.ContentBlock{image,
+		{Type: llm.BlockImage, Source: &llm.BlockSource{Type: "stored", FileID: "private"}},
+		{Type: llm.BlockImage, Source: &llm.BlockSource{Type: "url", URL: "https://example.org/private"}},
+		llm.AudioBlock("audio/wav", "private"), llm.VideoBlock("video/mp4", "private")}
+	result := toolResult{Content: "asset link", Blocks: blocks}
+	sdk := result.sdkResult()
+	if len(sdk.Content) != 6 || sdkResultText(sdk) != "asset link" {
+		t.Fatalf("lost link: %+v", sdk)
+	}
+	tool := llm.ContentBlock{Type: llm.BlockToolResult, ToolUseID: "id", Content: sdk.Content}
+	items := (&relayProvider{}).messagesToItems([]llm.Message{{Role: llm.RoleUser, Content: blocks}, {Role: llm.RoleUser, Content: []llm.ContentBlock{tool}}})
+	if len(items) != 3 || items[1].Output != "asset link" {
+		t.Fatalf("bad replay: %+v", items)
+	}
+	for _, msg := range []Item{items[0], items[2], mediaResultItems(result)[0]} {
+		if len(msg.Content) != 5 || msg.Content[0].ImageURL != "data:image/png;base64,YQ==" {
+			t.Fatalf("missing image: %+v", msg)
+		}
+		for _, part := range msg.Content[1:] {
+			if part.Type != PartInputText || part.Text == "" || strings.Contains(part.Text, "private") || part.ImageURL != "" {
+				t.Fatalf("invalid fallback: %+v", part)
+			}
+		}
+	}
+}
+
+func TestSubagentHarnessReplaysSignedMediaTools(t *testing.T) {
+	invoker := &fakeInvoker{}
+	p := &relayProvider{executor: invoker, modelName: "gemini-test"}
+	set := newToolSet()
+	set.add(Tool{Name: "picture"}, func(context.Context, toolRequest) toolResult {
+		return toolResult{Content: "asset link", Blocks: []llm.ContentBlock{llm.ImageBlock("image/png", "YQ==")}}
+	})
+	cfg := subagent.Config{Provider: p, ParentTools: subagentRegistry(set, nil, p), Agents: map[string]subagent.Definition{
+		"child": {Tools: []string{"picture"}, PermissionMode: permission.ModeDontAsk, MaxTurns: 3},
+	}}
+	for _, id := range []string{"first", "second"} {
+		invoker.results = append(invoker.results,
+			InvokeResult{Status: ItemStatusCompleted, Items: []Item{{Type: ItemFunctionCall, Name: "picture", CallID: id, ThoughtSignature: "signed-" + id, Arguments: "{}"}}},
+			InvokeResult{Status: ItemStatusCompleted, Items: []Item{{Type: ItemMessage, Role: "assistant", Content: []ContentPart{{Type: PartOutputText, Text: "done"}}}}},
+		)
+		// Mirror normaLoop: the enclosing query permits the resolved tools.
+		ctx := permission.WithParentPolicy(t.Context(), permission.Context{Mode: permission.ModeDontAsk, Allowed: []string{"picture"}}, nil)
+		answer, err := subagent.Run(ctx, cfg, "child", "draw", "")
+		if err != nil || answer != "done" {
+			t.Fatalf("answer=%q err=%v", answer, err)
+		}
+		items := invoker.calls[len(invoker.calls)-1].Items
+		if len(items) != 4 || items[1].CallID != id || items[1].ThoughtSignature != "signed-"+id || items[2].CallID != id || items[2].Output != "asset link" || len(items[3].Content) != 1 || items[3].Content[0].ImageURL != "data:image/png;base64,YQ==" {
+			t.Fatalf("child %s replayed %+v", id, items)
 		}
 	}
 }

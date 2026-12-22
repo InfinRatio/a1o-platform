@@ -37,6 +37,37 @@ func sdkResultText(result normatool.Result) string {
 	return b.String()
 }
 
+// Host tools can return a durable asset link alongside inline images.
+// SDK tools already include their text in the block list.
+func (r toolResult) sdkResult() normatool.Result {
+	blocks := r.Blocks
+	if len(blocks) == 0 {
+		blocks = []llm.ContentBlock{llm.TextBlock(r.Content)}
+	} else if r.Content != "" {
+		hasText := false
+		for _, b := range blocks {
+			if b.Type == llm.BlockText {
+				hasText = true
+				break
+			}
+		}
+		if !hasText {
+			blocks = append([]llm.ContentBlock{llm.TextBlock(r.Content)}, blocks...)
+		}
+	}
+	return normatool.Result{Content: blocks, IsError: r.IsError}
+}
+
+// The gateway Item schema supports inline images. Never forward a stored
+// reference or remote URL as base64, or expose opaque IDs in fallback text.
+func sdkMediaPart(b llm.ContentBlock) ContentPart {
+	src := b.Source
+	if b.Type == llm.BlockImage && src != nil && src.Type == "base64" && src.Data != "" && imageMediaType(src.MediaType) != "" {
+		return ContentPart{Type: PartInputImage, ImageURL: "data:" + src.MediaType + ";base64," + src.Data}
+	}
+	return ContentPart{Type: PartInputText, Text: fmt.Sprintf("[未传递附件：%s]", b.Type)}
+}
+
 // mediaResultItems converts a tool result's media blocks into a synthetic
 // user message item carrying input_image parts, appended after the
 // function_call_output so the next leg's provider payload includes them.
@@ -49,16 +80,14 @@ func sdkResultText(result normatool.Result) string {
 func mediaResultItems(result toolResult) []Item {
 	parts := make([]ContentPart, 0, len(result.Blocks))
 	for _, block := range result.Blocks {
-		if block.Type != llm.BlockImage || block.Source == nil || block.Source.Type != "base64" {
-			continue
+		if block.IsMedia() {
+			parts = append(parts, sdkMediaPart(block))
 		}
-		parts = append(parts, ContentPart{Type: PartInputImage,
-			ImageURL: "data:" + block.Source.MediaType + ";base64," + block.Source.Data})
 	}
 	if len(parts) == 0 {
 		return nil
 	}
-	return []Item{{Type: ItemMessage, Role: "user", Content: parts}}
+	return []Item{{Type: ItemMessage, Role: "user", Content: parts, Status: ItemStatusCompleted}}
 }
 
 type toolFunc func(ctx context.Context, req toolRequest) toolResult

@@ -26,7 +26,7 @@ A1O Platform は [One API](https://github.com/songquanpeng/one-api) から派生
 - 🔌 **4 つのネイティブ API 形式** — OpenAI Chat Completions、OpenAI Responses（照会・キャンセル可能なバックグラウンド実行を含む）、Anthropic Messages、Gemini `generateContent`。同じトークンで embeddings・画像・音声・モデレーションも利用可能。
 - 🌉 **プロトコル間ブリッジ** — クライアントと上流の形式が異なっても、リクエストとレスポンスを相互変換します（ストリーミング対応）。OpenAI クライアントは Anthropic・Gemini・Responses の上流へ、Anthropic クライアントは OpenAI chat・Gemini の上流へ接続できます。
 - 🔀 **スマートルーティング** — チャネルの負荷分散、モデル名マッピング、グループ別倍率、OAuth で接続したサブスクリプションアカウント（ChatGPT プラン、Claude Code、Gemini CLI）、サブスクリプション優先のルーティングポリシー、最初のバイトがクライアントに届く前の自動リトライ。
-- 🤖 **内蔵チャットランタイム** — Chat と Work で [Norma v0.8.0](https://github.com/InfinRatio/norma-e/releases/tag/v0.8.0) のツールループを共有。永続化されたセッション、サンドボックス化した Python / Node コード実行（rlimits による資源制限とネットワーク分離）、MCP（Model Context Protocol）ツールサーバーをサポート。
+- 🤖 **内蔵チャットランタイム** — Chat と Work で [Norma v0.10.0](https://github.com/InfinRatio/norma-e/releases/tag/v0.10.0) のツールループを共有。永続化されたセッション、サンドボックス化した Python / Node コード実行（rlimits による資源制限とネットワーク分離）、MCP（Model Context Protocol）ツールサーバーをサポート。
 - 🧮 **利用枠と課金** — トークンごとの利用枠、利用ログ、引換コード、チャージ、すべてのリクエストを倍率に基づいて正確に精算。
 - 🖥️ **Web アプリ** — `/` の Studio でマルチプロトコル Playground 付きチャット、バックグラウンドタスク、エージェント、非公開の資料ライブラリ、画像・動画・音声ツールを利用できます。`/admin/` の管理コンソールではチャネル、上流アカウント、ユーザー、ログ、設定を管理します。
 - 💾 **柔軟なストレージ** — Docker Compose の既定は PostgreSQL。SQLite と MySQL にも対応、キャッシュと同期には Redis を利用可能。master/slave のマルチノード構成にも対応。

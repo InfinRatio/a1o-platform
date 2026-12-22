@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"iter"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -29,9 +30,25 @@ type relayProvider struct {
 	runID     int
 	modelName string
 
-	mu               sync.Mutex
-	emitted          []Item // function_call items across legs, in emission order
-	lastInvocationID int
+	mu    sync.Mutex
+	calls []relayCall
+}
+
+// A provider is shared by multiple child conversations. Keep only the mapping
+// needed for replay and audit, keyed by a unique SDK tool ID across all legs.
+type relayCall struct {
+	id           string
+	invocationID int
+}
+
+func (p *relayProvider) lookupCall(id string) relayCall {
+	index, err := strconv.Atoi(id)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if err != nil || index < 0 || index >= len(p.calls) {
+		return relayCall{id: id}
+	}
+	return p.calls[index]
 }
 
 // leg converts the harness conversation into Items and runs one model leg.
@@ -51,31 +68,24 @@ func (p *relayProvider) leg(ctx context.Context, req llm.CompletionRequest) (Inv
 	if err != nil {
 		return InvokeResult{}, err
 	}
+	result.Items = slices.Clone(result.Items)
 	p.mu.Lock()
-	for _, item := range result.Items {
+	defer p.mu.Unlock()
+	for i, item := range result.Items {
 		if item.Type == ItemFunctionCall {
-			p.emitted = append(p.emitted, item)
+			result.Items[i].CallID = strconv.Itoa(len(p.calls))
+			p.calls = append(p.calls, relayCall{id: item.CallID, invocationID: result.InvocationID})
 		}
 	}
-	p.lastInvocationID = result.InvocationID
-	p.mu.Unlock()
 	return result, nil
 }
 
 // messagesToItems maps the harness message list onto the standard Item
 // schema. Thinking blocks are dropped: A1O's wire carries reasoning only as
 // provider-native summary items, which the harness's replayed blocks cannot
-// reconstruct. Tool IDs are matched by emission order — the harness replays
-// exactly the assistant messages this provider streamed.
+// reconstruct. Tool calls carry their own Gemini signatures.
 func (p *relayProvider) messagesToItems(messages []llm.Message) []Item {
-	p.mu.Lock()
-	emitted := make([]Item, len(p.emitted))
-	copy(emitted, p.emitted)
-	p.mu.Unlock()
-
 	var items []Item
-	callIDs := map[string]string{}
-	emittedIndex := 0
 	for _, msg := range messages {
 		switch msg.Role {
 		case llm.RoleUser:
@@ -84,18 +94,8 @@ func (p *relayProvider) messagesToItems(messages []llm.Message) []Item {
 				switch b.Type {
 				case llm.BlockText:
 					parts = append(parts, ContentPart{Type: PartInputText, Text: b.Text})
-				case llm.BlockImage:
-					if b.Source != nil {
-						parts = append(parts, ContentPart{
-							Type:     PartInputImage,
-							ImageURL: "data:" + b.Source.MediaType + ";base64," + b.Source.Data,
-						})
-					}
 				case llm.BlockToolResult:
-					callID := b.ToolUseID
-					if real, ok := callIDs[b.ToolUseID]; ok {
-						callID = real
-					}
+					callID := p.lookupCall(b.ToolUseID).id
 					var text strings.Builder
 					for _, part := range b.Content {
 						if part.Type == llm.BlockText {
@@ -106,22 +106,10 @@ func (p *relayProvider) messagesToItems(messages []llm.Message) []Item {
 						Type: ItemFunctionCallOutput, CallID: callID,
 						Output: text.String(), Status: ItemStatusCompleted,
 					})
-					// Tool-result media rides as a synthetic user message,
-					// the same convention the parent loop uses.
-					var media []ContentPart
-					for _, part := range b.Content {
-						if part.Type == llm.BlockImage && part.Source != nil {
-							media = append(media, ContentPart{
-								Type:     PartInputImage,
-								ImageURL: "data:" + part.Source.MediaType + ";base64," + part.Source.Data,
-							})
-						}
-					}
-					if len(media) > 0 {
-						items = append(items, Item{
-							Type: ItemMessage, Role: "user",
-							Content: media, Status: ItemStatusCompleted,
-						})
+					items = append(items, mediaResultItems(toolResult{Blocks: b.Content})...)
+				default:
+					if b.IsMedia() {
+						parts = append(parts, sdkMediaPart(b))
 					}
 				}
 			}
@@ -138,14 +126,9 @@ func (p *relayProvider) messagesToItems(messages []llm.Message) []Item {
 				case llm.BlockText:
 					parts = append(parts, ContentPart{Type: PartOutputText, Text: b.Text})
 				case llm.BlockToolUse:
-					callID := b.ID
-					if emittedIndex < len(emitted) {
-						callID = emitted[emittedIndex].CallID
-						callIDs[b.ID] = callID
-					}
-					emittedIndex++
+					callID := p.lookupCall(b.ID).id
 					items = append(items, Item{
-						Type: ItemFunctionCall, Name: b.Name, CallID: callID,
+						Type: ItemFunctionCall, Name: b.Name, CallID: callID, ThoughtSignature: b.ThoughtSignature,
 						Arguments: string(b.Input), Status: ItemStatusCompleted,
 					})
 				}
@@ -177,12 +160,9 @@ func providerTools(schemas []llm.ToolSchema) []Tool {
 }
 
 func llmUsage(u native.Usage) llm.Usage {
-	input := u.Input - u.CacheRead - u.CacheCreation
-	if input < 0 {
-		input = 0
-	}
+	// Both native.Usage and Norma include cache reads and writes in input.
 	return llm.Usage{
-		InputTokens:      int(input),
+		InputTokens:      int(u.Input),
 		OutputTokens:     int(u.Output),
 		CacheReadTokens:  int(u.CacheRead),
 		CacheWriteTokens: int(u.CacheCreation),
@@ -217,9 +197,12 @@ func (p *relayProvider) Stream(ctx context.Context, req llm.CompletionRequest) i
 					}
 					text.Reset()
 				}
-				id := strconv.Itoa(callIndex)
+				id := item.CallID
 				if !yield(llm.StreamEvent{Type: llm.SEToolUseStart, ToolID: id, ToolName: item.Name, ToolIndex: callIndex}, nil) ||
 					!yield(llm.StreamEvent{Type: llm.SEToolInputJSON, Text: item.Arguments, ToolIndex: callIndex, HasToolIndex: true}, nil) {
+					return
+				}
+				if item.ThoughtSignature != "" && !yield(llm.StreamEvent{Type: llm.SEToolUseSignature, Text: item.ThoughtSignature, ToolIndex: callIndex, HasToolIndex: true}, nil) {
 					return
 				}
 				callIndex++
@@ -248,7 +231,6 @@ func (p *relayProvider) Complete(ctx context.Context, req llm.CompletionRequest)
 		return llm.Message{}, "", llm.Usage{}, err
 	}
 	var blocks []llm.ContentBlock
-	callIndex := 0
 	for _, item := range result.Items {
 		switch item.Type {
 		case ItemMessage:
@@ -259,10 +241,9 @@ func (p *relayProvider) Complete(ctx context.Context, req llm.CompletionRequest)
 			}
 		case ItemFunctionCall:
 			blocks = append(blocks, llm.ContentBlock{
-				Type: llm.BlockToolUse, ID: strconv.Itoa(callIndex),
+				Type: llm.BlockToolUse, ID: item.CallID, ThoughtSignature: item.ThoughtSignature,
 				Name: item.Name, Input: json.RawMessage(item.Arguments),
 			})
-			callIndex++
 		}
 	}
 	stopReason := "end_turn"
@@ -275,7 +256,7 @@ func (p *relayProvider) Complete(ctx context.Context, req llm.CompletionRequest)
 // subagentRegistry builds a fresh registry for child agents. The parent
 // loop's registry binds Run closures to the parent's positional call state,
 // so children dispatch through direct execution instead: SDK tools call in
-// process, host tools keep the persisted execution intent with a synthetic
+// process, host tools keep the persisted execution intent with the original provider
 // call id.
 func subagentRegistry(set *toolSet, run *model.AgentRun, p *relayProvider) *normatool.Registry {
 	registry := normatool.NewRegistry()
@@ -308,14 +289,12 @@ func subagentRegistry(set *toolSet, run *model.AgentRun, p *relayProvider) *norm
 				if fn == nil {
 					return normatool.Result{Content: []llm.ContentBlock{llm.TextBlock("工具不可用")}, IsError: true}, nil
 				}
-				result := recordToolExecution(ctx, run, p.lastInvocationID,
-					Item{CallID: tc.ToolUseID, Name: def.Name}, string(input), func() toolResult {
+				call := p.lookupCall(tc.ToolUseID)
+				result := recordToolExecution(ctx, run, call.invocationID,
+					Item{CallID: call.id, Name: def.Name}, string(input), func() toolResult {
 						return fn(ctx, toolRequest{Name: def.Name, Arguments: string(input)})
 					})
-				if len(result.Blocks) > 0 {
-					return normatool.Result{Content: result.Blocks, IsError: result.IsError}, nil
-				}
-				return normatool.Result{Content: []llm.ContentBlock{llm.TextBlock(result.Content)}, IsError: result.IsError}, nil
+				return result.sdkResult(), nil
 			},
 		}))
 	}

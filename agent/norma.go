@@ -92,13 +92,7 @@ func normaLoop(ctx context.Context, run *model.AgentRun, tools *toolSet, maxLegs
 						return fn(ctx, toolRequest{Name: def.Name, Arguments: string(input)})
 					})
 				}
-				if len(result.Blocks) > 0 {
-					return normatool.Result{Content: result.Blocks, IsError: result.IsError}, nil
-				}
-				return normatool.Result{
-					Content: []llm.ContentBlock{llm.TextBlock(result.Content)},
-					IsError: result.IsError,
-				}, nil
+				return result.sdkResult(), nil
 			},
 		}))
 		allowed = append(allowed, def.Name)
