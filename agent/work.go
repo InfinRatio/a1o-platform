@@ -101,6 +101,7 @@ func (e *Engine) RunWork(ctx context.Context, req WorkTurnRequest) error {
 	if err != nil {
 		return e.workFail(req, err)
 	}
+	projection := workContextProjection{}
 	limit := config.WorkMaxToolIterations
 	remaining := limit + 1
 	// Norma drives each stretch of work until a model turn has no tools.
@@ -130,6 +131,7 @@ func (e *Engine) RunWork(ctx context.Context, req WorkTurnRequest) error {
 			}
 			items = append(items, inputs...)
 			contextItems := append(append([]Item(nil), preamble...), items...)
+			contextItems = projection.compact(ctx, e, req, tools, tools.withSkillGuidance(contextItems), len(preamble)+1)
 			remaining--
 			lastLeg, err = e.workLeg(ctx, req, contextItems, tools)
 			return lastLeg, resultToolCalls(lastLeg.Items), err
@@ -173,18 +175,33 @@ func (e *Engine) RunWork(ctx context.Context, req WorkTurnRequest) error {
 // workLeg streams one model leg. The executor appends the leg's output to
 // the run's fenced context; fencing propagates so a stale worker's write
 // fails instead of clobbering the new owner's state.
-func (e *Engine) workLeg(ctx context.Context, req WorkTurnRequest, items []Item, tools *toolSet) (InvokeResult, error) {
+func workInvokeInstructions(req WorkTurnRequest, tools *toolSet) string {
 	instructions := workInstructions(req.Task, req.AgentSpec)
 	if tools.skillPrompt != "" {
 		instructions += "\n\n" + tools.skillPrompt
+	}
+	return instructions
+}
+
+func (e *Engine) workLeg(ctx context.Context, req WorkTurnRequest, items []Item, tools *toolSet) (InvokeResult, error) {
+	instructions := workInvokeInstructions(req, tools)
+	maxTokens := DefaultMaxOutputTokens
+	var temperature, topP *float64
+	if req.AgentSpec != nil {
+		temperature, topP = req.AgentSpec.Temperature, req.AgentSpec.TopP
+		if req.AgentSpec.MaxTokens > 0 {
+			maxTokens = int64(req.AgentSpec.MaxTokens)
+		}
 	}
 	result, err := req.Executor.Invoke(ctx, InvokeRequest{
 		RunID:           req.Run.Id,
 		Model:           req.Run.Model,
 		Instructions:    instructions,
-		Items:           tools.withSkillGuidance(items),
+		Items:           items,
 		Tools:           tools.defs,
-		MaxOutputTokens: DefaultMaxOutputTokens,
+		MaxOutputTokens: maxTokens,
+		Temperature:     temperature,
+		TopP:            topP,
 		FencingToken:    req.Fencing,
 		OnTextDelta: func(delta string) {
 			_ = e.emitEvent(req.Run, 0, "response.output_text.delta",

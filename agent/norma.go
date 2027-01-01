@@ -44,8 +44,8 @@ func normaLoop(ctx context.Context, run *model.AgentRun, tools *toolSet, maxLegs
 	// closure can capture them.
 	var leg InvokeResult
 	var calls []Item
-	var extras [][]llm.Message
 	var processed int
+	var firstToolID, nextToolID int
 	registry := normatool.NewRegistry()
 	allowed := make([]string, 0, len(tools.defs))
 	for _, def := range tools.defs {
@@ -57,13 +57,18 @@ func normaLoop(ctx context.Context, run *model.AgentRun, tools *toolSet, maxLegs
 		}
 		fn := tools.exec[def.Name]
 		sdkTool := tools.sdk[def.Name]
-		registry.Add(normatool.Build(normatool.Spec{
+		spec := normatool.Spec{
 			Name: def.Name, Description: def.Description, Schema: schema,
 			Run: func(ctx context.Context, input json.RawMessage, tc *normatool.ToolContext) (normatool.Result, error) {
-				index, err := strconv.Atoi(tc.ToolUseID)
+				id, err := strconv.Atoi(tc.ToolUseID)
+				index := id - firstToolID
 				if err != nil || index < 0 || index >= len(ready) {
 					return normatool.Result{}, fmt.Errorf("无法定位工具调用 %q", tc.ToolUseID)
 				}
+				// The SDK schedules tools exclusively; the host additionally
+				// gates the next call on durable persistence of the previous
+				// result. This barrier cannot be replaced by scheduler FIFO:
+				// FIFO may start the next tool before the prior event is saved.
 				select {
 				case <-ready[index]:
 				case <-ctx.Done():
@@ -74,32 +79,50 @@ func normaLoop(ctx context.Context, run *model.AgentRun, tools *toolSet, maxLegs
 				if err := ctx.Err(); err != nil {
 					return normatool.Result{}, err
 				}
-				var result toolResult
-				if sdkTool != nil {
-					// Norma core tool: execute in-process via the SDK and
-					// keep its content blocks (media-capable) intact.
-					sdkResult, err := sdkTool.Call(ctx, input, tc)
-					if err != nil {
-						result = toolResult{Content: err.Error(), IsError: true}
-					} else {
-						result = toolResult{Content: sdkResultText(sdkResult), Blocks: sdkResult.Content, IsError: sdkResult.IsError}
-						if def.Name == skillToolName && !sdkResult.IsError {
-							extras[index] = sdkResult.Extra
+				var sdkResult normatool.Result
+				result := recordToolExecution(ctx, run, leg.InvocationID, calls[index], string(input), func() toolResult {
+					if sdkTool != nil {
+						var err error
+						sdkContext := context.WithValue(ctx, parentInvocationContext{}, parentInvocation{leg.InvocationID, calls[index].CallID})
+						sdkResult, err = sdkTool.Call(sdkContext, input, tc)
+						if err != nil {
+							return toolResult{Content: err.Error(), IsError: true}
 						}
+						return toolResult{Content: sdkResultText(sdkResult), Blocks: sdkResult.Content, IsError: sdkResult.IsError}
 					}
-				} else {
-					result = recordToolExecution(ctx, run, leg.InvocationID, calls[index], string(input), func() toolResult {
-						return fn(ctx, toolRequest{Name: def.Name, Arguments: string(input)})
-					})
+					if fn == nil {
+						return toolResult{Content: "工具不可用", IsError: true}
+					}
+					return fn(ctx, toolRequest{Name: def.Name, Arguments: string(input)})
+				})
+				out := result.sdkResult()
+				// Norma owns any injected messages and will put them on the
+				// next CompletionRequest after all tool results.
+				if !result.IsError {
+					out.Extra = sdkResult.Extra
 				}
-				return result.sdkResult(), nil
+				return out, nil
 			},
-		}))
+		}
+		if sdkTool != nil {
+			// Preserve the SDK's own policy, not just its Call handler.
+			// Concurrency stays exclusive on account of durable host writes.
+			spec.ReadOnly = sdkTool.IsReadOnly
+			spec.Permissions = sdkTool.CheckPermissions
+			if raw, ok := sdkTool.(interface{ AcceptsRawInput() bool }); ok {
+				spec.RawInput = raw.AcceptsRawInput()
+			}
+		}
+		registry.Add(normatool.Build(spec))
 		allowed = append(allowed, def.Name)
 	}
 
-	deps := harness.QueryDeps{CallModel: func(ctx context.Context, _ llm.CompletionRequest) iter.Seq2[llm.StreamEvent, error] {
+	deps := harness.QueryDeps{CallModel: func(ctx context.Context, request llm.CompletionRequest) iter.Seq2[llm.StreamEvent, error] {
 		return func(yield func(llm.StreamEvent, error) bool) {
+			// Retain the host Item projection for signed provider state, but
+			// take Skill injections from the SDK working set rather than
+			// capturing tool Extra messages on a second code path.
+			tools.rememberSkillGuidance(request.Messages)
 			var err error
 			leg, calls, err = nextLeg(ctx)
 			if err != nil {
@@ -109,8 +132,9 @@ func normaLoop(ctx context.Context, run *model.AgentRun, tools *toolSet, maxLegs
 			// The ModelExecutor already streamed text and reasoning to the host.
 			// Norma needs only complete tool calls to decide whether to continue.
 			processed = 0
+			firstToolID = nextToolID
+			nextToolID += len(calls)
 			ready = make([]chan struct{}, len(calls))
-			extras = make([][]llm.Message, len(calls))
 			for i, call := range calls {
 				ready[i] = make(chan struct{})
 				if i == 0 {
@@ -118,7 +142,7 @@ func normaLoop(ctx context.Context, run *model.AgentRun, tools *toolSet, maxLegs
 				}
 				// Positional IDs are private to Norma. Keep provider IDs
 				// intact in A1O's history, even if a provider repeats them.
-				if !yield(llm.StreamEvent{Type: llm.SEToolUseStart, ToolID: strconv.Itoa(i), ToolName: call.Name, ToolIndex: i}, nil) ||
+				if !yield(llm.StreamEvent{Type: llm.SEToolUseStart, ToolID: strconv.Itoa(firstToolID + i), ToolName: call.Name, ToolIndex: i}, nil) ||
 					!yield(llm.StreamEvent{Type: llm.SEToolInputJSON, Text: call.Arguments, ToolIndex: i, HasToolIndex: true}, nil) {
 					return
 				}
@@ -128,7 +152,7 @@ func normaLoop(ctx context.Context, run *model.AgentRun, tools *toolSet, maxLegs
 	}}
 	options := harness.QueryInput{
 		Tools: registry, Allowed: allowed, PermissionMode: permission.ModeDontAsk,
-		MaxTurns: maxLegs, MaxConcurrency: 1,
+		MaxTurns: maxLegs, MaxConcurrency: 1, WaitForTools: true,
 		Todos: tools.todos,
 		// A1O's tool handlers already own their output limits.
 		MaxToolOutputChars: math.MaxInt,
@@ -141,7 +165,7 @@ func normaLoop(ctx context.Context, run *model.AgentRun, tools *toolSet, maxLegs
 		case harness.KindToolResult:
 			block := event.ToolResult
 			// All registered tools are exclusive, so results arrive in call order.
-			if processed >= len(calls) || strconv.Itoa(processed) != block.ToolUseID {
+			if processed >= len(calls) || strconv.Itoa(firstToolID+processed) != block.ToolUseID {
 				return fmt.Errorf("工具结果与调用不匹配: %q", block.ToolUseID)
 			}
 			call := calls[processed]
@@ -151,9 +175,6 @@ func normaLoop(ctx context.Context, run *model.AgentRun, tools *toolSet, maxLegs
 			}
 			if err := onToolResult(leg, call, toolResult{Content: content.String(), Blocks: block.Content, IsError: block.IsError}); err != nil {
 				return err
-			}
-			if !block.IsError {
-				tools.rememberSkillGuidance(extras[processed])
 			}
 			processed++
 			if processed < len(ready) {
@@ -176,8 +197,8 @@ func isNormaTurnLimit(err error) bool {
 // a crash mid-execution leaves a pending row naming what may already have
 // acted on the outside world — the reconciliation resume flow surfaces it. A
 // cancelled context after the call marks the outcome unknown instead of
-// trusting whatever the interrupted handler returned. Recording failures log
-// and never block the tool itself, mirroring emitEvent's tolerance. A nil
+// trusting whatever the interrupted handler returned. A failed intent write
+// blocks execution: an unrecorded external side effect cannot safely resume. A nil
 // run (direct tests) skips persistence entirely.
 func recordToolExecution(ctx context.Context, run *model.AgentRun, invocationID int,
 	call Item, arguments string, exec func() toolResult) toolResult {
@@ -190,6 +211,7 @@ func recordToolExecution(ctx context.Context, run *model.AgentRun, invocationID 
 	}
 	if err := model.CreateToolExecution(execution); err != nil {
 		logger.SysError("failed to persist tool execution intent: " + err.Error())
+		return toolResult{Content: "工具执行意图无法保存，未执行工具", IsError: true}
 	}
 	start := time.Now()
 	result := exec()

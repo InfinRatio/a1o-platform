@@ -8,6 +8,9 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/InfinRatio/norma-e/compaction"
+	"github.com/InfinRatio/norma-e/llm"
+
 	"github.com/InfinRatio/a1o-platform/common/config"
 	"github.com/InfinRatio/a1o-platform/model"
 	openaiadapter "github.com/InfinRatio/a1o-platform/relay/adaptor/openai"
@@ -289,30 +292,31 @@ func (e *Engine) compactIfNeeded(ctx context.Context, emit Emitter, turn ChatTur
 		return turn.History, nil
 	}
 
-	// Keep the trailing messages whose estimate fits in two fifths of the
-	// budget; the kept side always retains the newest message and the
-	// summarized side keeps at least one.
-	split := len(entries) - 1
-	kept := entries[split].tokens
-	for split > 1 && kept+entries[split-1].tokens <= budget*2/5 {
-		split--
-		kept += entries[split].tokens
+	// Group assistant tool calls with their result rows before the SDK
+	// selects a boundary. This is stricter than dropping unpaired blocks:
+	// the retained Item tail must stay valid for every upstream protocol.
+	var units []compactionUnit
+	for i, entry := range entries {
+		if entry.row.Role == model.ChatRoleTool && len(units) > 0 {
+			unit := &units[len(units)-1]
+			unit.items = append(unit.items, entry.items...)
+			unit.tokens += entry.tokens
+			unit.end = i + 1
+			continue
+		}
+		units = append(units, compactionUnit{items: entry.items, tokens: entry.tokens, end: i + 1})
 	}
-	// A retained tool result must keep the assistant call that preceded it.
-	for split > 0 && entries[split].row.Role == model.ChatRoleTool {
-		split--
-	}
-	if split == 0 {
+	split, summary, ok := compactWithSDK(ctx, units, budget, func(ctx context.Context, split int) (string, error) {
+		// The SDK owns the compaction boundary and validation. The custom
+		// summarizer uses the exact raw Item prefix for cache affinity and
+		// signed provider-state replay, through the billed executor.
+		return e.summarize(ctx, turn, entries[:split], tools)
+	})
+	if !ok {
 		return turn.History, nil
 	}
 	older, keptEntries := entries[:split], entries[split:]
 
-	summary, err := e.summarize(ctx, turn, older, tools)
-	if err != nil {
-		// Compaction is an optimization; an upstream failure should not kill
-		// the turn, which proceeds with the uncompressed history.
-		return turn.History, nil
-	}
 	saved, err := model.SaveChatCompaction(turn.Session, older[len(older)-1].row.Id, summary)
 	if err != nil || !saved {
 		return turn.History, nil
@@ -326,6 +330,83 @@ func (e *Engine) compactIfNeeded(ctx context.Context, emit Emitter, turn ChatTur
 		working = append(working, entry.row)
 	}
 	return working, nil
+}
+
+// compactionUnit holds one complete history exchange. End identifies the last
+// host row/item included in this unit; raw Items never leave the host's
+// authenticated transcript or get rewritten by the SDK's lossy model view.
+type compactionUnit struct {
+	items  []Item
+	tokens int
+	end    int
+}
+
+// compactWithSDK adapts a host budget to Norma's non-destructive compactor.
+// The budget is the operator's configured working-set token target rather than
+// the provider's context window, so keep our existing token-based recent tail
+// policy and ask Norma to force a compact once that target is exceeded.
+// The retained raw units preserve encrypted reasoning and call identity, while
+// the SDK owns summary validation, boundary placement and shrink checking.
+func compactWithSDK(ctx context.Context, units []compactionUnit, budget int, summarize func(context.Context, int) (string, error)) (int, string, bool) {
+	if len(units) < 2 || budget <= 0 {
+		return 0, "", false
+	}
+	keep, kept := 1, units[len(units)-1].tokens
+	for i := len(units) - 2; i > 0 && kept+units[i].tokens <= budget*2/5; i-- {
+		keep++
+		kept += units[i].tokens
+	}
+	projected := make([]llm.Message, 0, len(units))
+	for _, unit := range units {
+		// This is an estimate/view for the SDK only, never a provider
+		// request. Avoid serializing large inlined images into text.
+		var blocks []llm.ContentBlock
+		for _, item := range unit.items {
+			switch item.Type {
+			case ItemMessage:
+				for _, part := range item.Content {
+					if part.Type == PartInputImage {
+						blocks = append(blocks, llm.ContentBlock{Type: llm.BlockImage})
+					} else if part.Text != "" {
+						blocks = append(blocks, llm.TextBlock(part.Text))
+					}
+				}
+			case ItemFunctionCall:
+				blocks = append(blocks, llm.ContentBlock{Type: llm.BlockToolUse, Name: item.Name, ID: item.CallID, Input: json.RawMessage(item.Arguments)})
+			case ItemFunctionCallOutput:
+				blocks = append(blocks, llm.ToolResultText(item.CallID, item.Output, false))
+			case ItemReasoning:
+				// Count visible summaries, not opaque provider state.
+				for _, part := range item.Summary {
+					blocks = append(blocks, llm.TextBlock(part.Text))
+				}
+				for _, part := range item.Content {
+					blocks = append(blocks, llm.TextBlock(part.Text))
+				}
+			}
+		}
+		if len(blocks) == 0 {
+			blocks = []llm.ContentBlock{llm.TextBlock("[history]")}
+		}
+		projected = append(projected, llm.Message{Role: llm.RoleUser, Content: blocks})
+	}
+	var split int
+	var summary string
+	compactor := compaction.New(compaction.Config{ContextWindow: budget, MaxOutputTokens: int(compactSummarizerTokens), KeepRecent: keep}, func(ctx context.Context, head []llm.Message) (string, error) {
+		if len(head) == 0 || len(head) >= len(units) {
+			return "", fmt.Errorf("invalid compaction boundary")
+		}
+		split = units[len(head)-1].end
+		var err error
+		summary, err = summarize(ctx, split)
+		return summary, err
+	})
+	working, didShrink := compactor.Reactive(ctx, projected)
+	// A rejected/empty/growing digest never advances the durable boundary.
+	if !didShrink || llm.LastBoundaryIndex(working) < 0 || split <= 0 || strings.TrimSpace(summary) == "" {
+		return 0, "", false
+	}
+	return split, summary, true
 }
 
 func (e *Engine) summarize(ctx context.Context, turn ChatTurnRequest, older []historyEntry, tools *toolSet) (string, error) {

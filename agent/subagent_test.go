@@ -2,12 +2,14 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 
 	"github.com/InfinRatio/norma-e/llm"
 	"github.com/InfinRatio/norma-e/permission"
 	"github.com/InfinRatio/norma-e/subagent"
+	normatool "github.com/InfinRatio/norma-e/tool"
 
 	"github.com/InfinRatio/a1o-platform/common/config"
 	"github.com/InfinRatio/a1o-platform/model"
@@ -249,5 +251,88 @@ func TestSubagentHarnessReplaysSignedMediaTools(t *testing.T) {
 		if len(items) != 4 || items[1].CallID != id || items[1].ThoughtSignature != "signed-"+id || items[2].CallID != id || items[2].Output != "asset link" || len(items[3].Content) != 1 || items[3].Content[0].ImageURL != "data:image/png;base64,YQ==" {
 			t.Fatalf("child %s replayed %+v", id, items)
 		}
+	}
+}
+
+func TestManagedSubagentRunEventsAndCancellation(t *testing.T) {
+	openWorkTestDB(t)
+	task, run := newWorkFixture(t, 1)
+	fencing := claimFixture(t, run)
+	previous := config.WorkSubagentEnabled
+	config.WorkSubagentEnabled = true
+	t.Cleanup(func() { config.WorkSubagentEnabled = previous })
+	engine := &Engine{}
+	set := newToolSet()
+	set.add(Tool{Name: "echo", Description: "echo"}, func(context.Context, toolRequest) toolResult {
+		return toolResult{Content: "ok"}
+	})
+	invoker := &fakeInvoker{results: []InvokeResult{assistantLeg("done")}}
+	var events []EventEnvelope
+	cancelChild := false
+	var childID string
+	req := WorkTurnRequest{Run: run, Task: task, Fencing: fencing, Executor: invoker, Emit: func(event EventEnvelope) error {
+		events = append(events, event)
+		if event.Type == "subagent.started" {
+			var payload map[string]any
+			if err := json.Unmarshal(event.Payload, &payload); err != nil {
+				t.Fatal(err)
+			}
+			childID = payload["child_run_id"].(string)
+			if cancelChild && !engine.CancelSubagent(run.Id, childID) {
+				t.Fatal("child cancel handle not registered")
+			}
+		}
+		return nil
+	}}
+	engine.addSubagentTool(t.Context(), set, req)
+	ctx := permission.WithParentPolicy(t.Context(), permission.Context{
+		Mode: permission.ModeDontAsk, Allowed: []string{"echo", subagentToolName},
+	}, nil)
+	tool := set.sdk[subagentToolName]
+	input := json.RawMessage(`{"agent_type":"generalist","prompt":"task"}`)
+	result, err := tool.Call(ctx, input, &normatool.ToolContext{ToolUseID: "parent-call"})
+	if err != nil || result.IsError || sdkResultText(result) != "done" || len(invoker.calls) != 1 {
+		t.Fatalf("managed child: result=%+v err=%v calls=%d", result, err, len(invoker.calls))
+	}
+	if childID == "" || engine.CancelSubagent(run.Id, childID) {
+		t.Fatal("child cancel handle not cleaned up")
+	}
+	firstID := childID
+	cancelChild = true
+	result, err = tool.Call(ctx, input, &normatool.ToolContext{ToolUseID: "parent-call-2"})
+	if err != nil || !result.IsError || len(invoker.calls) != 1 {
+		t.Fatalf("cancelled before setup: result=%+v err=%v calls=%d", result, err, len(invoker.calls))
+	}
+	if childID == firstID || engine.CancelSubagent(run.Id, childID) {
+		t.Fatal("child identity reused or cleanup failed")
+	}
+	if !contains(eventTypes(events), "subagent.started") || !contains(eventTypes(events), "subagent.finished") {
+		t.Fatalf("missing lifecycle events: %v", eventTypes(events))
+	}
+}
+
+func TestChildRetainsOpaqueReasoningWithOriginalToolCall(t *testing.T) {
+	opaque := Item{Type: ItemReasoning, EncryptedContent: "sealed-state"}
+	invoker := &fakeInvoker{results: []InvokeResult{
+		{Items: []Item{opaque, {Type: ItemFunctionCall, Name: "echo", CallID: "original", Arguments: "{}"}}},
+		assistantLeg("done"),
+	}}
+	p := &relayProvider{executor: invoker}
+	first, _, _, err := p.Complete(t.Context(), llm.CompletionRequest{Messages: []llm.Message{llm.UserText("go")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(first.Content) != 1 || first.Content[0].Type != llm.BlockToolUse {
+		t.Fatalf("opaque state must not be exposed as model text: %+v", first)
+	}
+	_, _, _, err = p.Complete(t.Context(), llm.CompletionRequest{Messages: []llm.Message{
+		llm.UserText("go"), first, {Role: llm.RoleUser, Content: []llm.ContentBlock{llm.ToolResultText(first.Content[0].ID, "ok", false)}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := invoker.calls[1].Items
+	if len(items) != 4 || items[1].EncryptedContent != opaque.EncryptedContent || items[2].CallID != "original" {
+		t.Fatalf("opaque state lost during replay: %+v", items)
 	}
 }

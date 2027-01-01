@@ -3,12 +3,14 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"iter"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 
+	"github.com/InfinRatio/norma-e/harness"
 	"github.com/InfinRatio/norma-e/llm"
 	"github.com/InfinRatio/norma-e/permission"
 	"github.com/InfinRatio/norma-e/subagent"
@@ -26,19 +28,24 @@ import (
 // in A1O. Subagent legs run with SkipContextAppend so they never touch the
 // parent run's replayable context; their usage still settles per invocation.
 type relayProvider struct {
-	executor  ModelInvoker
-	runID     int
-	modelName string
+	executor          ModelInvoker
+	runID             int
+	modelName         string
+	maxTokens         int
+	temperature, topP *float64
 
 	mu    sync.Mutex
 	calls []relayCall
 }
 
-// A provider is shared by multiple child conversations. Keep only the mapping
-// needed for replay and audit, keyed by a unique SDK tool ID across all legs.
+// One provider owns each managed child conversation. Keep the mapping
+// needed for replay and audit, keyed by a unique SDK tool ID across its legs.
 type relayCall struct {
 	id           string
 	invocationID int
+	// Original opaque reasoning for this assistant tool exchange, kept only
+	// on its first call so SDK replay never exposes it as generated text.
+	reasoning []Item
 }
 
 func (p *relayProvider) lookupCall(id string) relayCall {
@@ -53,6 +60,15 @@ func (p *relayProvider) lookupCall(id string) relayCall {
 
 // leg converts the harness conversation into Items and runs one model leg.
 func (p *relayProvider) leg(ctx context.Context, req llm.CompletionRequest) (InvokeResult, error) {
+	if req.Temperature == nil {
+		req.Temperature = p.temperature
+	}
+	if req.TopP == nil {
+		req.TopP = p.topP
+	}
+	if p.maxTokens > 0 && (req.MaxTokens <= 0 || req.MaxTokens > p.maxTokens) {
+		req.MaxTokens = p.maxTokens
+	}
 	result, err := p.executor.Invoke(ctx, InvokeRequest{
 		RunID:           p.runID,
 		Model:           p.modelName,
@@ -61,6 +77,10 @@ func (p *relayProvider) leg(ctx context.Context, req llm.CompletionRequest) (Inv
 		Tools:           providerTools(req.Tools),
 		MaxOutputTokens: int64(req.MaxTokens),
 		Temperature:     req.Temperature,
+		TopP:            req.TopP,
+		Thinking:        req.Thinking,
+		ReasoningEffort: req.ReasoningEffort,
+		ThinkingBudget:  req.ThinkingBudget,
 		// Subagent context lives in the harness; only billing and the
 		// invocation record belong to the parent run.
 		SkipContextAppend: true,
@@ -71,19 +91,26 @@ func (p *relayProvider) leg(ctx context.Context, req llm.CompletionRequest) (Inv
 	result.Items = slices.Clone(result.Items)
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	var reasoning []Item
+	for _, item := range result.Items {
+		if item.Type == ItemReasoning {
+			reasoning = append(reasoning, item)
+		}
+	}
 	for i, item := range result.Items {
 		if item.Type == ItemFunctionCall {
 			result.Items[i].CallID = strconv.Itoa(len(p.calls))
-			p.calls = append(p.calls, relayCall{id: item.CallID, invocationID: result.InvocationID})
+			p.calls = append(p.calls, relayCall{id: item.CallID, invocationID: result.InvocationID, reasoning: reasoning})
+			reasoning = nil
 		}
 	}
 	return result, nil
 }
 
 // messagesToItems maps the harness message list onto the standard Item
-// schema. Thinking blocks are dropped: A1O's wire carries reasoning only as
-// provider-native summary items, which the harness's replayed blocks cannot
-// reconstruct. Tool calls carry their own Gemini signatures.
+// schema. The original signed/encrypted reasoning is retained on the first
+// tool call of each provider leg rather than reconstructed from SDK text.
+// Tool calls also carry their own Gemini signatures.
 func (p *relayProvider) messagesToItems(messages []llm.Message) []Item {
 	var items []Item
 	for _, msg := range messages {
@@ -120,12 +147,27 @@ func (p *relayProvider) messagesToItems(messages []llm.Message) []Item {
 				})
 			}
 		case llm.RoleAssistant:
+			// A compaction may drop entire exchanges. Restore opaque state
+			// only when its original first tool call survived in this view.
+			for _, b := range msg.Content {
+				if b.Type == llm.BlockToolUse {
+					items = append(items, p.lookupCall(b.ID).reasoning...)
+					break
+				}
+			}
 			var parts []ContentPart
+			flush := func() {
+				if len(parts) > 0 {
+					items = append(items, Item{Type: ItemMessage, Role: "assistant", Content: parts, Status: ItemStatusCompleted})
+					parts = nil
+				}
+			}
 			for _, b := range msg.Content {
 				switch b.Type {
 				case llm.BlockText:
 					parts = append(parts, ContentPart{Type: PartOutputText, Text: b.Text})
 				case llm.BlockToolUse:
+					flush()
 					callID := p.lookupCall(b.ID).id
 					items = append(items, Item{
 						Type: ItemFunctionCall, Name: b.Name, CallID: callID, ThoughtSignature: b.ThoughtSignature,
@@ -133,12 +175,8 @@ func (p *relayProvider) messagesToItems(messages []llm.Message) []Item {
 					})
 				}
 			}
-			if len(parts) > 0 {
-				items = append(items, Item{
-					Type: ItemMessage, Role: "assistant",
-					Content: parts, Status: ItemStatusCompleted,
-				})
-			}
+			flush()
+
 		}
 	}
 	return items
@@ -259,6 +297,10 @@ func (p *relayProvider) Complete(ctx context.Context, req llm.CompletionRequest)
 // process, host tools keep the persisted execution intent with the original provider
 // call id.
 func subagentRegistry(set *toolSet, run *model.AgentRun, p *relayProvider) *normatool.Registry {
+	return subagentRegistryFor(set, run, func(context.Context) *relayProvider { return p })
+}
+
+func subagentRegistryFor(set *toolSet, run *model.AgentRun, provider func(context.Context) *relayProvider) *normatool.Registry {
 	registry := normatool.NewRegistry()
 	for _, def := range set.defs {
 		if def.Name == CompleteTaskToolName || def.Name == subagentToolName {
@@ -273,32 +315,71 @@ func subagentRegistry(set *toolSet, run *model.AgentRun, p *relayProvider) *norm
 		}
 		fn := set.exec[def.Name]
 		sdkTool := set.sdk[def.Name]
-		registry.Add(normatool.Build(normatool.Spec{
+		spec := normatool.Spec{
 			Name: def.Name, Description: def.Description, Schema: schema,
 			Run: func(ctx context.Context, input json.RawMessage, tc *normatool.ToolContext) (normatool.Result, error) {
-				if sdkTool != nil {
-					result, err := sdkTool.Call(ctx, input, tc)
-					if err != nil {
-						return normatool.Result{Content: []llm.ContentBlock{llm.TextBlock(err.Error())}, IsError: true}, nil
-					}
-					if len(result.Content) == 0 {
-						result.Content = []llm.ContentBlock{llm.TextBlock(sdkResultText(result))}
-					}
-					return normatool.Result{Content: result.Content, IsError: result.IsError}, nil
-				}
-				if fn == nil {
-					return normatool.Result{Content: []llm.ContentBlock{llm.TextBlock("工具不可用")}, IsError: true}, nil
+				p := provider(ctx)
+				if p == nil {
+					return normatool.Errorf("子代理执行上下文不可用"), nil
 				}
 				call := p.lookupCall(tc.ToolUseID)
+				var sdkResult normatool.Result
 				result := recordToolExecution(ctx, run, call.invocationID,
 					Item{CallID: call.id, Name: def.Name}, string(input), func() toolResult {
+						if sdkTool != nil {
+							var err error
+							sdkResult, err = sdkTool.Call(ctx, input, tc)
+							if err != nil {
+								return toolResult{Content: err.Error(), IsError: true}
+							}
+							return toolResult{Content: sdkResultText(sdkResult), Blocks: sdkResult.Content, IsError: sdkResult.IsError}
+						}
+						if fn == nil {
+							return toolResult{Content: "工具不可用", IsError: true}
+						}
 						return fn(ctx, toolRequest{Name: def.Name, Arguments: string(input)})
 					})
-				return result.sdkResult(), nil
+				out := result.sdkResult()
+				if !result.IsError {
+					out.Extra = sdkResult.Extra
+				}
+				return out, nil
 			},
-		}))
+		}
+		if sdkTool != nil {
+			spec.ReadOnly = sdkTool.IsReadOnly
+			spec.Permissions = sdkTool.CheckPermissions
+			if raw, ok := sdkTool.(interface{ AcceptsRawInput() bool }); ok {
+				spec.RawInput = raw.AcceptsRawInput()
+			}
+		}
+		registry.Add(normatool.Build(spec))
 	}
 	return registry
+}
+
+type parentInvocationContext struct{}
+
+type parentInvocation struct {
+	invocationID int
+	callID       string
+}
+
+type childRunKey struct {
+	parent int
+	child  string
+}
+
+// CancelSubagent cancels a currently active child on this process only.
+// The caller must authorize the parent run first. Parent cancellation still
+// cascades through Norma's context; this does not change durable Work status.
+func (e *Engine) CancelSubagent(parentRunID int, childRunID string) bool {
+	cancel, ok := e.children.Load(childRunKey{parentRunID, childRunID})
+	if !ok {
+		return false
+	}
+	cancel.(context.CancelFunc)()
+	return true
 }
 
 const subagentToolName = "Agent"
@@ -312,8 +393,66 @@ func (e *Engine) addSubagentTool(ctx context.Context, set *toolSet, req WorkTurn
 	if !config.WorkSubagentEnabled {
 		return
 	}
-	p := &relayProvider{executor: req.Executor, runID: req.Run.Id, modelName: req.Run.Model}
-	registry := subagentRegistry(set, req.Run, p)
+	var providers sync.Map
+	registry := subagentRegistryFor(set, req.Run, func(ctx context.Context) *relayProvider {
+		info, ok := subagent.RunFromContext(ctx)
+		if !ok {
+			return nil
+		}
+		p, _ := providers.Load(info.RunID)
+		if p == nil {
+			return nil
+		}
+		return p.(*relayProvider)
+	})
+	emit := func(name string, payload map[string]any) {
+		if req.Emit != nil {
+			_ = e.emitEvent(req.Run, 0, name, payload, true, req.Emit)
+		}
+	}
+	identity := func(ctx context.Context, info subagent.RunInfo) map[string]any {
+		payload := map[string]any{"child_run_id": info.RunID, "parent_child_run_id": info.ParentRunID,
+			"parent_tool_use_id": info.ParentToolUseID, "agent_type": info.AgentType}
+		if parent, ok := ctx.Value(parentInvocationContext{}).(parentInvocation); ok {
+			payload["parent_invocation_id"] = parent.invocationID
+			payload["parent_provider_tool_call_id"] = parent.callID
+		}
+		return payload
+	}
+	callbacks := subagent.RunCallbacks{
+		OnStart: func(ctx context.Context, info subagent.RunInfo, cancel context.CancelFunc) {
+			e.children.Store(childRunKey{req.Run.Id, info.RunID}, cancel)
+			emit("subagent.started", identity(ctx, info))
+		},
+		Resolve: func(_ context.Context, info subagent.RunInfo) (subagent.RunOptions, error) {
+			if req.Executor == nil {
+				return subagent.RunOptions{}, fmt.Errorf("子代理模型不可用")
+			}
+			p := &relayProvider{executor: req.Executor, runID: req.Run.Id, modelName: req.Run.Model}
+			if req.AgentSpec != nil {
+				p.temperature, p.topP, p.maxTokens = req.AgentSpec.Temperature, req.AgentSpec.TopP, req.AgentSpec.MaxTokens
+			}
+			providers.Store(info.RunID, p)
+			return subagent.RunOptions{Provider: p, Cleanup: func() { providers.Delete(info.RunID) }}, nil
+		},
+		OnEvent: func(ctx context.Context, info subagent.RunInfo, event harness.Event) {
+			if event.Kind != harness.KindUsage || event.Usage == nil {
+				return
+			}
+			payload := identity(ctx, info)
+			// Usage in SDK callbacks is cumulative within a child. This is
+			// telemetry, not a second settlement of the billed model call.
+			payload["usage"] = event.Usage
+			emit("subagent.usage", payload)
+		},
+		OnFinish: func(ctx context.Context, result subagent.RunResult) {
+			e.children.Delete(childRunKey{req.Run.Id, result.RunID})
+			payload := identity(ctx, result.RunInfo)
+			payload["reason"], payload["turns"] = result.Reason, result.Turns
+			payload["usage"], payload["usage_known"] = result.Usage, result.UsageKnown
+			emit("subagent.finished", payload)
+		},
+	}
 	var names []string
 	var webNames []string
 	for _, def := range set.defs {
@@ -347,7 +486,7 @@ func (e *Engine) addSubagentTool(ctx context.Context, set *toolSet, req WorkTurn
 		}
 	}
 	set.addSDK(subagent.NewTool(subagent.Config{
-		Provider:    p,
+		Runs:        callbacks,
 		ParentTools: registry,
 		Agents:      agents,
 		MaxDepth:    3,

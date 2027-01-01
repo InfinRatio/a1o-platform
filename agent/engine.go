@@ -24,6 +24,8 @@ const DefaultMaxOutputTokens = int64(4096)
 type Engine struct {
 	Sandbox *Sandbox
 	MCP     *MCPManager
+	// Active child cancel handles, keyed by authorized parent and SDK child ID.
+	children sync.Map
 	// extraTools merges additional tools after the sandbox and MCP sets,
 	// before the skill filter. Tests use it to script tool round trips
 	// without standing up an MCP server; production code leaves it nil.
@@ -310,7 +312,7 @@ func chatInstructions(turn ChatTurnRequest, tools *toolSet) string {
 func chatInvokeRequest(turn ChatTurnRequest, tools *toolSet, items []Item) InvokeRequest {
 	return InvokeRequest{
 		RunID: turn.Run.Id, Model: turn.Session.Model, Instructions: chatInstructions(turn, tools),
-		Items: items, Tools: tools.defs, Temperature: turn.Session.Temperature,
+		Items: items, Tools: tools.defs, Temperature: turn.Session.Temperature, TopP: turn.Session.TopP,
 	}
 }
 

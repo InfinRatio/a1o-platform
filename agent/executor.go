@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"strings"
 
@@ -47,6 +48,11 @@ type InvokeRequest struct {
 	MaxOutputTokens int64
 	// Temperature, when set, rides the request for wires that carry it.
 	Temperature *float64
+	// Per-request generation overrides from Norma. Nil sampling preserves omission.
+	TopP            *float64
+	Thinking        string
+	ReasoningEffort *string
+	ThinkingBudget  *int
 	// OnTextDelta and OnReasoningDelta stream increments as they arrive;
 	// nil in storage-only runs.
 	OnTextDelta      func(string)
@@ -86,6 +92,9 @@ func (e *ModelExecutor) Invoke(ctx context.Context, req InvokeRequest) (InvokeRe
 	run, err := model.GetAgentRun(req.RunID, e.UserID)
 	if err != nil {
 		return InvokeResult{}, fmt.Errorf("load run: %w", err)
+	}
+	if err := model.CheckRunModelTokenBudget(run); err != nil {
+		return InvokeResult{}, err
 	}
 	affinity := fmt.Sprintf("run:%d:%d", e.UserID, run.Id)
 	if run.SessionId > 0 && run.Kind == "chat" {
@@ -184,6 +193,9 @@ func (e *ModelExecutor) forward(ctx context.Context, req InvokeRequest, invocati
 		},
 		RetryLimit: config.RetryTimes,
 		HTTPClient: e.HTTPClient,
+		ConfigureUpstreamBody: func(body []byte, protocol native.Protocol, mappedModel string) ([]byte, error) {
+			return configureGeneration(body, protocol, mappedModel, req)
+		},
 		OnSettlement: func(result billing.Settlement) {
 			settlement = &result
 		},
@@ -360,11 +372,19 @@ func buildResponsesRequest(req InvokeRequest, upstream native.Protocol) ([]byte,
 	}
 	input := make([]map[string]any, 0, len(req.Items))
 	for i, item := range req.Items {
+		// As in Norma, explicit disabled thinking strips replayed thinking only
+		// from protocols whose wire rejects it. Never alter persisted Items.
+		if req.Thinking == "disabled" && item.Type == ItemReasoning && (upstream == native.OpenAIChat || upstream == native.Anthropic) {
+			continue
+		}
 		wire, err := itemToWire(item)
 		if err != nil {
 			return nil, fmt.Errorf("input item %d: %w", i, err)
 		}
 		input = append(input, wire)
+	}
+	if len(input) == 0 {
+		return nil, errors.New("agent invoke requires a representable input item")
 	}
 	request["input"] = input
 	if req.Instructions != "" {
@@ -372,6 +392,12 @@ func buildResponsesRequest(req InvokeRequest, upstream native.Protocol) ([]byte,
 	}
 	if req.Temperature != nil {
 		request["temperature"] = *req.Temperature
+	}
+	if req.TopP != nil {
+		if math.IsNaN(*req.TopP) || *req.TopP < 0 || *req.TopP > 1 {
+			return nil, errors.New("top_p must be between 0 and 1")
+		}
+		request["top_p"] = *req.TopP
 	}
 	if len(req.Tools) > 0 {
 		tools := make([]map[string]any, 0, len(req.Tools))

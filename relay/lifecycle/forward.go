@@ -73,13 +73,17 @@ type Request struct {
 	// OnSettlement, when set, is invoked once after the winning attempt's
 	// reservation settles, including when consume logging is disabled.
 	OnSettlement func(billing.Settlement)
-	Body         []byte
-	Headers      http.Header
-	Query        url.Values
-	Channel      Channel
-	Principal    Principal
-	RetryLimit   int
-	HTTPClient   *http.Client
+	// ConfigureUpstreamBody applies internal agent generation controls after
+	// wire conversion and before subscription/profile validation. It is not
+	// exposed to external API requests.
+	ConfigureUpstreamBody func([]byte, native.Protocol, string) ([]byte, error)
+	Body                  []byte
+	Headers               http.Header
+	Query                 url.Values
+	Channel               Channel
+	Principal             Principal
+	RetryLimit            int
+	HTTPClient            *http.Client
 }
 
 type HTTPError struct {
@@ -270,6 +274,13 @@ func Forward(ctx context.Context, dst http.ResponseWriter, input Request) *HTTPE
 					if err != nil {
 						return attemptOutcome{err: &HTTPError{Status: http.StatusUnprocessableEntity, Message: err.Error()}}
 					}
+				}
+			}
+			if input.ConfigureUpstreamBody != nil {
+				var err error
+				body, err = input.ConfigureUpstreamBody(body, upstreamProtocol, mappedModel)
+				if err != nil {
+					return attemptOutcome{err: &HTTPError{Status: http.StatusUnprocessableEntity, Message: err.Error()}}
 				}
 			}
 			apiKey := attempt.APIKey
