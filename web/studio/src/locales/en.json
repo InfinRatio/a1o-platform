@@ -59,7 +59,8 @@
       "transcription": "Transcription",
       "translation": "Audio translation"
     },
-    "variablePrice": "Prices vary by channel; a single token rate cannot be quoted"
+    "variablePrice": "Prices vary by channel; a single token rate cannot be quoted",
+    "unsupported": "Not supported: {{capabilities}}"
   },
   "common": {
     "quota": {

@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { Film, ImageIcon, Loader2, RefreshCcw, X } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
-import ModelPicker from '@/components/ModelPicker';
+import ModelPicker, { filterModelIds, useModelCatalog } from '@/components/ModelPicker';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -79,9 +79,11 @@ const Images: React.FC = () => {
 
   const referenceLimit = meta.max_reference_bytes ?? 5 * 1024 * 1024;
   const referenceUploadLimit = Math.min(referenceLimit, meta.max_upload_bytes ?? referenceLimit);
-  const modelOptions = [...meta.known_models, ...meta.other_models];
+  const { result: catalog } = useModelCatalog();
+  const modelOptions = filterModelIds([...meta.known_models, ...meta.other_models], catalog, 'image');
+  const videoModels = filterModelIds(meta.video_models || [], catalog, 'video');
   const imageModel = modelOptions.includes(model) ? model : modelOptions[0] || '';
-  const activeVideoModel = meta.video_models?.includes(videoModel) ? videoModel : meta.video_models?.[0] || '';
+  const activeVideoModel = videoModels.includes(videoModel) ? videoModel : videoModels[0] || '';
   const videoSettings = meta.video_settings?.[activeVideoModel];
   const videoDurations = videoSettings
     ? Array.from({ length: videoSettings.max_duration - videoSettings.min_duration + 1 }, (_, index) => videoSettings.min_duration + index)
@@ -92,11 +94,11 @@ const Images: React.FC = () => {
   const supportsReference = videoMode ? !!videoSettings?.reference : (meta.reference_models?.includes(imageModel) ?? false);
   const usesReferenceRatio = videoMode && !!videoSettings?.reference_sets_ratio && !!reference;
   const arkImage = meta.ark_image_models?.includes(imageModel) ?? false;
-  const qualities = supportsReference && !arkImage && !model.startsWith('gemini-2.5-')
+  const qualities = supportsReference && !arkImage && !imageModel.startsWith('gemini-2.5-')
     ? ['1K', '2K', '4K']
-    : model === 'dall-e-3' ? ['standard', 'hd'] : [];
-  const maxImages = supportsReference || ['dall-e-3', 'step-1x-medium', 'cogview-3'].includes(model) ? 1 : 4;
-  const sizeOptions = meta.known_sizes[model]?.length ? meta.known_sizes[model] : DEFAULT_SIZES;
+    : imageModel === 'dall-e-3' ? ['standard', 'hd'] : [];
+  const maxImages = supportsReference || ['dall-e-3', 'step-1x-medium', 'cogview-3'].includes(imageModel) ? 1 : 4;
+  const sizeOptions = meta.known_sizes[imageModel]?.length ? meta.known_sizes[imageModel] : DEFAULT_SIZES;
 
   const reload = useCallback(async () => {
     try {
@@ -254,7 +256,7 @@ const Images: React.FC = () => {
   );
 
   const useReference = () => {
-    const referenceModel = !videoMode && supportsReference ? model : meta.reference_models?.[0];
+    const referenceModel = !videoMode && supportsReference ? imageModel : meta.reference_models?.find((name) => modelOptions.includes(name));
     const useInVideo = videoMode && supportsReference;
     if (!preview || (!useInVideo && !referenceModel)) return;
     setVideoMode(useInVideo);
@@ -263,7 +265,7 @@ const Images: React.FC = () => {
       setPreview(undefined);
       return;
     }
-    if (!useInVideo && referenceModel && (referenceModel !== model || videoMode)) {
+    if (!useInVideo && referenceModel && (referenceModel !== imageModel || videoMode)) {
       setModel(referenceModel);
       setSize(meta.known_sizes[referenceModel]?.[0] || '1:1');
       setQuality('');
@@ -338,7 +340,7 @@ const Images: React.FC = () => {
       <Card className='mb-8'>
         <CardHeader>
           <CardTitle className='text-base'>{t(videoMode ? 'images.videoTitle' : 'images.createTitle')}</CardTitle>
-          {!!meta.video_models?.length && (
+          {(!!videoModels.length || videoMode) && (
             <div className='flex gap-2'>
               <Button size='sm' variant={videoMode ? 'outline' : 'default'} aria-pressed={!videoMode}
                 disabled={submitting} onClick={() => {
@@ -366,7 +368,7 @@ const Images: React.FC = () => {
               <div className='grid gap-4 sm:grid-cols-3'>
                 <div className='grid gap-2'>
                   <Label htmlFor='video-model'>{t('images.modelLabel')}</Label>
-                  <ModelPicker id='video-model' value={activeVideoModel} models={meta.video_models || []} purpose='video' className='w-full' onValueChange={(next) => {
+                  <ModelPicker id='video-model' value={activeVideoModel} models={videoModels} purpose='video' className='w-full' onValueChange={(next) => {
                     setVideoModel(next);
                     setReference(undefined);
                     setReferenceError('');
@@ -550,7 +552,7 @@ const Images: React.FC = () => {
                   {activeAssets(row).map((asset) => (
                     <div key={asset.id} className='w-28'>{thumbnail(asset, row.prompt)}</div>
                   ))}
-                  {(row.video_duration ? meta.video_models?.includes(row.model) : modelOptions.includes(row.model)) && (
+                  {(row.video_duration ? videoModels.includes(row.model) : modelOptions.includes(row.model)) && (
                     <Button size='sm' variant='outline' onClick={() => restore(row)}>
                       {t('images.reuseSettings')}
                     </Button>

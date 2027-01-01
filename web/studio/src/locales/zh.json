@@ -59,7 +59,8 @@
       "transcription": "语音转录",
       "translation": "音频翻译"
     },
-    "variablePrice": "各渠道价格不同，无法给出统一 Token 价格"
+    "variablePrice": "各渠道价格不同，无法给出统一 Token 价格",
+    "unsupported": "不支持：{{capabilities}}"
   },
   "common": {
     "quota": {

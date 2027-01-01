@@ -52,6 +52,25 @@ export function matchModel(model: CatalogModel, query: string) {
     .some((value) => value?.toLowerCase().includes(search));
 }
 
+export function modelMatchesPurpose(model: CatalogModel, purpose?: Exclude<ModelCategory, 'unknown' | 'other'>, requiredCapability?: ModelCapability) {
+  const cap = requiredCapability || (purpose === 'chat' ? 'chat' : purpose === 'image' ? 'image_generation' : purpose === 'video' ? 'video_generation' : undefined);
+  if (cap && model.capabilities?.[cap] !== undefined) return model.capabilities[cap] === true;
+  return !purpose || model.category === purpose || model.category === 'unknown';
+}
+
+// Keep endpoint availability authoritative and preserve old selections when the
+// metadata service is unavailable. On a successful catalog fetch, remove stale
+// IDs and known incompatible models, with explicitly recommended models first.
+export function filterModelIds(ids: string[], catalog: ModelCatalog | null | undefined, purpose?: Exclude<ModelCategory, 'unknown' | 'other'>, requiredCapability?: ModelCapability): string[] {
+  const unique = [...new Set(ids)];
+  if (!catalog) return unique;
+  const byId = new Map(catalog.models.map((model) => [model.name, model]));
+  return unique.filter((id) => {
+    const model = byId.get(id);
+    return !!model?.usable && modelMatchesPurpose(model, purpose, requiredCapability);
+  }).sort((a, b) => Number(!!byId.get(b)?.recommended) - Number(!!byId.get(a)?.recommended));
+}
+
 export function ModelBadges({ model }: { model: CatalogModel }) {
   const { t } = useTranslation();
   const supported = modelCapabilities.filter((capability) => model.capabilities?.[capability] === true);
@@ -73,6 +92,7 @@ export function ModelDetails({ model }: { model: CatalogModel }) {
     {model.price?.cache_read !== undefined && <p>{t('models.cacheRead', { value: renderQuota(model.price.cache_read, t, 4) })}</p>}
     {model.price?.cache_write !== undefined && <p>{t('models.cacheWrite', { value: renderQuota(model.price.cache_write, t, 4) })}</p>}
     {model.price?.cache_write_1h !== undefined && <p>{t('models.cacheWrite1h', { value: renderQuota(model.price.cache_write_1h, t, 4) })}</p>}
+    {modelCapabilities.filter((capability) => model.capabilities?.[capability] === false).length > 0 && <p>{t('models.unsupported', { capabilities: modelCapabilities.filter((capability) => model.capabilities?.[capability] === false).map((capability) => t(`models.capabilities.${capability}`)).join(' · ') })}</p>}
     {!Object.keys(model.capabilities || {}).length && <p>{t('models.capUnknown')}</p>}
   </div>;
 }
@@ -99,21 +119,16 @@ export default function ModelPicker({ value, onValueChange, models, purpose, req
   const [query, setQuery] = useState('');
   const entries = useMemo(() => {
     const byId = new Map((result?.models || []).map((model) => [model.name, model]));
-    const ids = result ? (models || result.models.map((model) => model.name)).filter((name) => byId.get(name)?.usable) : models || [];
-    return [...new Set(ids)].map((name): CatalogModel => byId.get(name) || {
+    const ids = filterModelIds(models || result?.models.map((model) => model.name) || [], result, purpose, requiredCapability);
+    return ids.map((name): CatalogModel => byId.get(name) || {
       name, category: 'unknown', groups: [], usable: true, pricing_status: 'unknown',
-    }).filter((model) => {
-      const cap = requiredCapability || (purpose === 'chat' ? 'chat' : purpose === 'image' ? 'image_generation' : purpose === 'video' ? 'video_generation' : undefined);
-      if (cap && model.capabilities?.[cap] !== undefined) return model.capabilities[cap] === true;
-      return !purpose || model.category === purpose || model.category === 'unknown';
-    })
-      .sort((a, b) => Number(!!b.recommended) - Number(!!a.recommended) || (a.display_name || a.name).localeCompare(b.display_name || b.name));
+    }).sort((a, b) => Number(!!b.recommended) - Number(!!a.recommended) || (a.display_name || a.name).localeCompare(b.display_name || b.name));
   }, [result, models, purpose, requiredCapability]);
   const selected = entries.find((entry) => entry.name === value);
   return (
     <Dialog open={open} onOpenChange={(next) => { setOpen(next); if (next) setQuery(''); }}>
       <DialogTrigger asChild>
-        <Button type='button' id={id} size={size} variant='outline' disabled={disabled} className={cn('flex min-w-0 justify-between gap-2 font-normal', className)} aria-label={t('models.pick')}>
+        <Button type='button' id={id} size={size} variant='outline' disabled={disabled} className={cn('flex min-w-0 justify-between gap-2 font-normal', className)} aria-label={`${t('models.pick')}: ${selected?.display_name || value || placeholder || ''}`}>
           <span className='truncate'>{selected?.display_name || value || placeholder || t('models.pick')}</span>
           <ChevronsUpDown className='size-4 shrink-0 text-muted-foreground' />
         </Button>
