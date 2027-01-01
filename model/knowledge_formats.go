@@ -1,20 +1,16 @@
 package model
 
 import (
-	"archive/zip"
 	"bytes"
 	"context"
-	"encoding/xml"
-	"errors"
-	"io"
 	"net/http"
 	"os/exec"
-	"path"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/InfinRatio/norma-e/tool"
 )
 
 const knowledgeIndexBytes = 1 << 20
@@ -45,11 +41,25 @@ func KnowledgeExtensions() []string {
 	return extensions
 }
 
+// ExtractKnowledgeText validates a supported document and extracts a bounded
+// text projection. It does not store the file; callers must enforce upload and
+// ownership limits first. Image and textless PDFs intentionally return empty
+// text, letting the knowledge library retain their original bytes.
+func ExtractKnowledgeText(ctx context.Context, extension string, body []byte) (string, error) {
+	return knowledgeText(ctx, strings.ToLower(extension), body)
+}
+
 func knowledgeText(ctx context.Context, extension string, body []byte) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	if len(body) == 0 {
 		return "", ErrKnowledgeInvalidDocument
 	}
-	contentType := knowledgeFormats[extension]
+	contentType, ok := knowledgeFormats[extension]
+	if !ok {
+		return "", ErrKnowledgeInvalidDocument
+	}
 	switch {
 	case strings.HasPrefix(contentType, "image/"):
 		if http.DetectContentType(body) != contentType {
@@ -106,151 +116,16 @@ func extractKnowledgePDF(ctx context.Context, body []byte) (string, error) {
 }
 
 func extractKnowledgeOffice(ctx context.Context, extension string, body []byte) (string, error) {
-	archive, err := zip.NewReader(bytes.NewReader(body), int64(len(body)))
-	if err != nil {
-		return "", ErrKnowledgeInvalidDocument
-	}
-	var entries []*zip.File
-	var remaining uint64 = knowledgeOfficeXMLBytes
-	for _, file := range archive.File {
-		dir, base := path.Split(file.Name)
-		relevant := extension == ".docx" && file.Name == "word/document.xml" ||
-			extension == ".xlsx" && (file.Name == "xl/sharedStrings.xml" ||
-				dir == "xl/worksheets/" && strings.HasPrefix(base, "sheet") && strings.HasSuffix(base, ".xml")) ||
-			extension == ".pptx" && dir == "ppt/slides/" && strings.HasPrefix(base, "slide") && strings.HasSuffix(base, ".xml")
-		if relevant {
-			if file.UncompressedSize64 > remaining {
-				return "", ErrKnowledgeInvalidDocument
-			}
-			remaining -= file.UncompressedSize64
-			entries = append(entries, file)
-		}
-	}
-	if len(entries) == 0 {
-		return "", ErrKnowledgeInvalidDocument
-	}
-	slices.SortFunc(entries, func(a, b *zip.File) int {
-		if a.Name == b.Name {
-			return 0
-		}
-		if a.Name == "xl/sharedStrings.xml" {
-			return -1
-		}
-		if b.Name == "xl/sharedStrings.xml" {
-			return 1
-		}
-		if len(a.Name) != len(b.Name) {
-			return len(a.Name) - len(b.Name)
-		}
-		return strings.Compare(a.Name, b.Name)
+	text, err := tool.ExtractOfficeText(ctx, extension, body, tool.OfficeTextOptions{
+		MaxPartBytes: knowledgeOfficeXMLBytes,
+		MaxXMLBytes:  knowledgeOfficeXMLBytes,
+		MaxTextBytes: knowledgeIndexBytes,
 	})
-	text := &knowledgeTextBuffer{}
-	var sharedStrings []string
-	for _, file := range entries {
-		if err := ctx.Err(); err != nil {
-			return "", err
-		}
-		var err error
-		if extension == ".xlsx" {
-			err = extractKnowledgeSpreadsheet(text, file, &sharedStrings)
-		} else {
-			err = extractKnowledgeXML(text, file)
-		}
-		if err != nil {
-			return "", ErrKnowledgeInvalidDocument
-		}
-	}
-	return text.String(), nil
-}
-
-func extractKnowledgeSpreadsheet(text *knowledgeTextBuffer, file *zip.File, sharedStrings *[]string) error {
-	input, err := file.Open()
 	if err != nil {
-		return err
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
+		return "", ErrKnowledgeInvalidDocument
 	}
-	defer input.Close()
-	decoder := xml.NewDecoder(input)
-	sharedTable := file.Name == "xl/sharedStrings.xml"
-	var cell strings.Builder
-	var cellType string
-	for {
-		token, err := decoder.Token()
-		if errors.Is(err, io.EOF) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		switch tag := token.(type) {
-		case xml.StartElement:
-			switch tag.Name.Local {
-			case "c", "si":
-				cell.Reset()
-				cellType = ""
-				for _, attr := range tag.Attr {
-					if attr.Name.Local == "t" {
-						cellType = attr.Value
-					}
-				}
-			case "v", "t":
-				var value string
-				if err := decoder.DecodeElement(&value, &tag); err != nil {
-					return err
-				}
-				cell.WriteString(value)
-			}
-		case xml.EndElement:
-			switch tag.Name.Local {
-			case "si":
-				if sharedTable {
-					*sharedStrings = append(*sharedStrings, cell.String())
-				}
-			case "c":
-				value := cell.String()
-				if cellType == "s" && !sharedTable {
-					index, err := strconv.Atoi(value)
-					if err != nil || index < 0 || index >= len(*sharedStrings) {
-						return ErrKnowledgeInvalidDocument
-					}
-					value = (*sharedStrings)[index]
-				}
-				_, _ = text.Write([]byte(value))
-				_, _ = text.Write([]byte("\t"))
-			case "row":
-				_, _ = text.Write([]byte("\n"))
-			}
-		}
-	}
-}
-
-func extractKnowledgeXML(text *knowledgeTextBuffer, file *zip.File) error {
-	input, err := file.Open()
-	if err != nil {
-		return err
-	}
-	defer input.Close()
-	decoder := xml.NewDecoder(io.LimitReader(input, int64(file.UncompressedSize64)+1))
-	var insideText bool
-	for {
-		token, err := decoder.Token()
-		if errors.Is(err, io.EOF) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		switch tag := token.(type) {
-		case xml.StartElement:
-			insideText = tag.Name.Local == "t"
-		case xml.CharData:
-			if insideText {
-				_, _ = text.Write(tag)
-			}
-		case xml.EndElement:
-			insideText = false
-			if tag.Name.Local == "p" || tag.Name.Local == "si" || tag.Name.Local == "c" {
-				_, _ = text.Write([]byte("\n"))
-			}
-		}
-	}
+	return text, nil
 }

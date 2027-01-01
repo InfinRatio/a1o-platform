@@ -17,7 +17,7 @@ import (
 func TestSkillMarkdownPreview(t *testing.T) {
 	router := gin.New()
 	router.POST("/skills/preview", PreviewSkillMarkdown)
-	body := "\uFEFF---\r\nname: verify-report\r\ndescription: >-\r\n  Reports: complete\r\n  or draft\r\nallowed-tools: Bash\r\n---\r\nCheck the report.\r\n"
+	body := "\uFEFF---\r\nname: verify-report\r\ndescription: >-\r\n  Reports: complete\r\n  or draft\r\nallowed-tools: Bash\r\nmcps: [private-server]\r\n---\r\nCheck the report.\r\n"
 	res := httptest.NewRecorder()
 	router.ServeHTTP(res, httptest.NewRequest(http.MethodPost, "/skills/preview", strings.NewReader(body)))
 	require.Equal(t, http.StatusOK, res.Code)

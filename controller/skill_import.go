@@ -8,8 +8,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/InfinRatio/norma-e/skill"
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
 const maxSkillMarkdownBytes = 64 << 10
@@ -17,27 +17,22 @@ const maxSkillMarkdownBytes = 64 << 10
 var skillMarkdownName = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
 type skillMarkdownDraft struct {
-	Name         string `json:"name" yaml:"name"`
-	Description  string `json:"description" yaml:"description"`
-	Instructions string `json:"instructions" yaml:"-"`
+	Name         string `json:"name"`
+	Description  string `json:"description"`
+	Instructions string `json:"instructions"`
 }
 
 func parseSkillMarkdown(markdown string) (skillMarkdownDraft, bool) {
+	parsed, err := skill.ParseMarkdown(markdown)
 	var draft skillMarkdownDraft
-	if !utf8.ValidString(markdown) {
+	if err != nil {
 		return draft, false
 	}
-	markdown = strings.ReplaceAll(strings.TrimPrefix(markdown, "\uFEFF"), "\r\n", "\n")
-	header, ok := strings.CutPrefix(markdown, "---\n")
-	if !ok {
-		return draft, false
-	}
-	header, body, ok := strings.Cut(header, "\n---\n")
-	if !ok || yaml.Unmarshal([]byte(header), &draft) != nil {
-		return draft, false
-	}
-	draft.Description = strings.TrimSpace(draft.Description)
-	draft.Instructions = strings.TrimSpace(body)
+	// Only import editable name/description/instructions. Optional skill
+	// metadata must not grant tools, connect MCP, or install dependencies.
+	draft.Name = parsed.Name
+	draft.Description = strings.TrimSpace(parsed.Description)
+	draft.Instructions = parsed.Instructions
 	return draft, len(draft.Name) <= 64 && skillMarkdownName.MatchString(draft.Name) &&
 		draft.Description != "" && utf8.RuneCountInString(draft.Description) <= 1024 && draft.Instructions != ""
 }
