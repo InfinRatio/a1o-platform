@@ -163,6 +163,8 @@ func UpdateOption(key string, value string) error {
 		}
 		return updateOptionMap(key, value)
 	}
+	optionReloadMu.Lock()
+	defer optionReloadMu.Unlock()
 	// Apply to the in-memory state first: a value the bindings reject is
 	// reported back without ever reaching the database, so no half-valid
 	// "2.56" can linger in the table for the next sync to trip over.

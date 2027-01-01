@@ -2,6 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Card, Tabs } from 'antd';
 import Diagnostics from '../../components/Diagnostics';
+import ConfigurationSnapshot from '../../components/ConfigurationSnapshot';
 import SystemSetting from '../../components/SystemSetting';
 import { isRoot } from '../../helpers';
 import OtherSetting from '../../components/OtherSetting';
@@ -26,6 +27,7 @@ const Setting = () => {
     items.push(
       { key: 'diagnostics', label: t('release.diagnostics'), children: <Diagnostics /> },
       { key: 'model_metadata', label: t('modelMetadata.title'), children: <ModelMetadataSetting /> },
+      { key: 'configuration', label: t('setting.tabs.configuration', {defaultValue: 'Configuration import/export'}), children: <ConfigurationSnapshot /> },
       {
         key: 'operation',
         label: t('setting.tabs.operation'),
@@ -56,7 +58,7 @@ const Setting = () => {
 
   return (
     <Card title={t('setting.title')}>
-      <Tabs defaultActiveKey={isRoot() && new URLSearchParams(location.search).get('tab') === 'operation' ? 'operation' : 'personal'} items={items} destroyInactiveTabPane />
+      <Tabs defaultActiveKey={isRoot() && ['operation','configuration'].includes(new URLSearchParams(location.search).get('tab') || '') ? new URLSearchParams(location.search).get('tab')! : 'personal'} items={items} destroyInactiveTabPane />
     </Card>
   );
 };

@@ -89,6 +89,9 @@ func SetApiRouter(router *gin.Engine) {
 		{
 			optionRoute.GET("/", controller.GetOptions)
 			optionRoute.PUT("/", controller.UpdateOption)
+			optionRoute.GET("/snapshot", controller.ExportConfigurationSnapshot)
+			optionRoute.POST("/snapshot/preview", controller.PreviewConfigurationSnapshot)
+			optionRoute.POST("/snapshot/apply", controller.ApplyConfigurationSnapshot)
 		}
 		channelRoute := apiRouter.Group("/channel")
 		channelRoute.Use(middleware.AdminAuth())
