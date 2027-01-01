@@ -130,8 +130,8 @@ func CreateStudioRun(c *gin.Context) {
 
 	if payload.ReferenceFileId != 0 {
 		file, err := model.GetChatFileById(payload.ReferenceFileId, userId)
-		if err != nil || file.Kind != model.ChatFileKindImage {
-			chatError(c, errors.New("图片附件不存在"))
+		if err != nil || (file.Kind != model.ChatFileKindImage && file.Kind != model.ChatFileKindText) {
+			chatError(c, errors.New("参考附件不存在或格式不支持"))
 			return
 		}
 	}
