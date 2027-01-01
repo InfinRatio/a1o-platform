@@ -132,7 +132,7 @@ with tempfile.TemporaryDirectory(prefix='a1o-external-live-',dir='/tmp') as tmp:
       print(f'FAIL stream {protocol} {model} {type(exc).__name__} {str(exc).replace(key,"[REDACTED]").replace(raw,"[REDACTED]")[:300]}',flush=True);failures.append((protocol,model))
      finally: signal.alarm(0)
    end=user.api('user/self')['quota']; token_after=user.api(f'token/{id}');print(f'Settlement user quota decrease={start-end}; token used quota={token_after["used_quota"]}; total provider tokens={total}; attempts={attempts}',flush=True)
-   assert start>end and token_after['used_quota']>0
+   assert total>0 and start-end==token_after['used_quota']==total
    rotated=user.api(f'token/{id}/rotate',{});status,_=external.request('/v1/models',headers=header);assert status in (401,403);status,_=external.request('/v1/models',headers={'Authorization':'Bearer sk-'+rotated['key']});assert status==200
    print('PASS old key revoked, rotated key authenticates; no upstream call for auth checks',flush=True)
    if failures: raise RuntimeError(f'{len(failures)} live cases failed')
