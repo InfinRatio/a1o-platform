@@ -3,6 +3,7 @@ package agent
 import (
 	"encoding/json"
 	"errors"
+	"os"
 	"strings"
 
 	"github.com/InfinRatio/a1o-platform/relay/native"
@@ -90,4 +91,24 @@ func configureGeneration(body []byte, protocol native.Protocol, model string, re
 		return nil, errors.New("thinking controls unsupported for upstream protocol")
 	}
 	return json.Marshal(fields)
+}
+
+// applyDefaultReasoning allows operators to explicitly choose an effort for
+// built-in agent calls (including tool follow-ups and summarization). An
+// explicit request setting wins over the default. Empty preserves provider
+// defaults, and invalid deployment configuration fails before dispatch.
+func applyDefaultReasoning(req *InvokeRequest) error {
+	if req.ReasoningEffort != nil || req.Thinking == "disabled" {
+		return nil
+	}
+	effort := os.Getenv("AGENT_DEFAULT_REASONING_EFFORT")
+	switch effort {
+	case "":
+		return nil
+	case "low", "medium", "high":
+		req.ReasoningEffort = &effort
+		return nil
+	default:
+		return errors.New("AGENT_DEFAULT_REASONING_EFFORT must be low, medium, high or empty")
+	}
 }

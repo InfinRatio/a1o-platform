@@ -83,6 +83,9 @@ type InvokeResult struct {
 // Status "failed" or "" reports a protocol-level failure whose settlement
 // already happened inside the lifecycle.
 func (e *ModelExecutor) Invoke(ctx context.Context, req InvokeRequest) (InvokeResult, error) {
+	if err := applyDefaultReasoning(&req); err != nil {
+		return InvokeResult{}, err
+	}
 	if req.RunID <= 0 {
 		return InvokeResult{}, errors.New("agent invoke requires a run id")
 	}

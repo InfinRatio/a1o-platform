@@ -26,3 +26,5 @@ root 在管理台设置 → 运行诊断查看当前实例。数据库和已配�
 3. 发布前核对同一提交的 CI。Go 测试覆盖协议桥接、重试、计费与支付回调。数据库任务使用独立测试库检查首次并发安装、重启和备份恢复。桌面测试使用本机模拟上游，镜像任务检查实际容器和嵌入页面。可在安装了相应工具的 Linux 上执行 `python3 scripts/release-check.py ./a1o-platform sqlite` 或将末尾参数换为 postgres。追加旧版可执行程序的绝对路径可演练旧版建库后升级，旧程序须来自可信构建并仅监听回环地址。MySQL 仅供 CI 的独立服务使用。
 4. 在获授权的预发布环境，用真实目标渠道分别验证所支持的协议、流式结束、失败重试与额度变化。支付按[媒体与支付指南](media-and-payments.md)使用测试环境检查有效回调、重复通知和金额不符。记录版本、实例、请求 ID 和对账结果，勿记录密钥。模拟测试无法替代供应商验收。
 5. 发布标签采用 v主版本.次版本.补丁版本。正式标签更新 GHCR 的 stable 和 latest，带 -beta 或 -rc 的标签分别更新 beta 或 rc。二进制工作流创建草稿，预发布版本保留预发布标记。检查各平台附件和镜像版本后再公开。前端读取服务端 /api/status 返回的 version 和 revision。源码构建在 VERSION 为空时显示 dev。镜像从构建上下文的 VERSION 读取版本，发布工作流写入标签并传入提交号。
+
+- `AGENT_DEFAULT_REASONING_EFFORT` (optional: `low`, `medium`, `high`): default for built-in agent model invocations when no explicit reasoning effort exists. Unset uses provider defaults; only set on compatible deployments.

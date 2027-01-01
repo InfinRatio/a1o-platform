@@ -91,3 +91,26 @@ func TestChatAndWorkApplyAgentSamplingSettings(t *testing.T) {
 		require.Equal(t, "disabled", invoker.calls[0].Thinking)
 	})
 }
+
+func TestDefaultReasoningEffort(t *testing.T) {
+	t.Setenv("AGENT_DEFAULT_REASONING_EFFORT", "low")
+	req := InvokeRequest{}
+	require.NoError(t, applyDefaultReasoning(&req))
+	require.Equal(t, "low", *req.ReasoningEffort)
+	body, err := configureGeneration([]byte("{}"), native.OpenAIChat, "test", req)
+	require.NoError(t, err)
+	require.JSONEq(t, `{"reasoning_effort":"low"}`, string(body))
+	body, err = configureGeneration([]byte("{}"), native.Anthropic, "test", req)
+	require.NoError(t, err)
+	require.JSONEq(t, `{"output_config":{"effort":"low"}}`, string(body))
+	req.Thinking = "disabled"
+	req.ReasoningEffort = nil
+	require.NoError(t, applyDefaultReasoning(&req))
+	require.Nil(t, req.ReasoningEffort)
+	explicit := "high"
+	req = InvokeRequest{ReasoningEffort: &explicit}
+	require.NoError(t, applyDefaultReasoning(&req))
+	require.Equal(t, "high", *req.ReasoningEffort)
+	t.Setenv("AGENT_DEFAULT_REASONING_EFFORT", "invalid")
+	require.Error(t, applyDefaultReasoning(&InvokeRequest{}))
+}
