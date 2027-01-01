@@ -12,6 +12,7 @@ import (
 	"github.com/InfinRatio/a1o-platform/common/config"
 	"github.com/InfinRatio/a1o-platform/model"
 	"github.com/InfinRatio/a1o-platform/relay/native"
+	"github.com/InfinRatio/norma-e/llm"
 )
 
 // collectEvents returns an Emitter appending every envelope to the slice.
@@ -467,5 +468,34 @@ func TestTurnLoopDoesNotPersistHallucinatedToolCalls(t *testing.T) {
 	}
 	if messages[1].ToolCalls != nil {
 		t.Fatalf("hallucinated tool calls persisted: %s", *messages[1].ToolCalls)
+	}
+}
+
+func TestChatNextLegRetainsReasoningAndCompleteToolBatch(t *testing.T) {
+	setupChatDB(t)
+	session, run, history := newTurnFixture(t, "")
+	tools := newToolSet()
+	tools.add(Tool{Name: "picture"}, func(context.Context, toolRequest) toolResult {
+		return toolResult{Content: "ok", Blocks: []llm.ContentBlock{llm.ImageBlock("image/png", "YQ==")}}
+	})
+	reason := Item{Type: ItemReasoning, EncryptedContent: "opaque", Signature: "sig"}
+	assistant := Item{Type: ItemMessage, Role: "assistant", Content: []ContentPart{{Type: PartOutputText, Text: "calling two"}}}
+	first := Item{Type: ItemFunctionCall, CallID: "one", Name: "picture", Arguments: "{}"}
+	second := Item{Type: ItemFunctionCall, CallID: "two", Name: "picture", Arguments: "{}"}
+	executor := &fakeExecutor{responses: []InvokeResult{
+		{Items: []Item{reason, assistant, first, second}},
+		assistantLeg("done"),
+	}}
+	engine := &Engine{extraTools: tools}
+	if err := engine.RunChat(t.Context(), func(EventEnvelope) error { return nil }, ChatTurnRequest{
+		Run: run, Session: session, History: history, Executor: executor, ContextBudget: 100000,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	items := executor.requests[1].Items
+	if len(items) != 9 || items[1].EncryptedContent != reason.EncryptedContent || items[2].Content[0].Text != "calling two" ||
+		items[3].CallID != "one" || items[4].CallID != "two" || items[5].Type != ItemFunctionCallOutput ||
+		items[6].Type != ItemFunctionCallOutput || items[7].Content[0].Type != PartInputImage || items[8].Content[0].Type != PartInputImage {
+		t.Fatalf("lost authoritative assistant leg or split tool batch: %+v", items)
 	}
 }

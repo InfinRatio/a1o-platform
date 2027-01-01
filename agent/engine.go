@@ -218,6 +218,7 @@ func (e *Engine) turnLoop(ctx context.Context, emit Emitter, turn ChatTurnReques
 	// whose results have not been stored yet; the deferred flush fabricates
 	// placeholder tool rows for whatever remains on any exit path.
 	var pendingCalls []Item
+	var legMedia []Item
 	defer func() {
 		for _, call := range pendingCalls {
 			row := &model.ChatMessage{
@@ -238,6 +239,15 @@ func (e *Engine) turnLoop(ctx context.Context, emit Emitter, turn ChatTurnReques
 		tools.placeSkillGuidance(len(items))
 		result, pending, legErr := e.runLeg(ctx, emit, turn, items, tools, sources)
 		pendingCalls = append([]Item(nil), pending...)
+		// Replay the whole authoritative assistant leg (text, opaque reasoning
+		// and all function calls) before any outputs. Previously only the
+		// individual call and result were appended, dropping its signed
+		// reasoning and interleaving calls with outputs in multi-call turns.
+		for _, item := range result.Items {
+			if item.Type != ItemFunctionCall || len(pending) > 0 {
+				items = append(items, item)
+			}
+		}
 		totalPrompt += result.Usage.Input
 		totalCompletion += result.Usage.Output
 		return result, pending, legErr
@@ -254,9 +264,15 @@ func (e *Engine) turnLoop(ctx context.Context, emit Emitter, turn ChatTurnReques
 			return fmt.Errorf("保存工具结果失败: %w", err)
 		}
 		pendingCalls = pendingCalls[1:]
-		items = append(items, call, Item{Type: ItemFunctionCallOutput,
+		items = append(items, Item{Type: ItemFunctionCallOutput,
 			CallID: call.CallID, Output: callResult.Content})
-		items = append(items, mediaResultItems(callResult)...)
+		legMedia = append(legMedia, mediaResultItems(callResult)...)
+		if len(pendingCalls) == 0 {
+			// Media projected as user messages must follow the entire tool
+			// result exchange, never split contiguous call results.
+			items = append(items, legMedia...)
+			legMedia = nil
+		}
 		return nil
 	})
 	if ctx.Err() != nil {

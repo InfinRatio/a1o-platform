@@ -107,15 +107,15 @@ func (e *Engine) RunWork(ctx context.Context, req WorkTurnRequest) error {
 	// Norma drives each stretch of work until a model turn has no tools.
 	// Input arriving during that final turn starts another stretch of this run.
 	for remaining > 0 {
-		var outputs []Item
+		var outputs, toolMedia []Item
 		var lastLeg InvokeResult
 		err := normaLoop(ctx, req.Run, tools, remaining, func(ctx context.Context) (InvokeResult, []Item, error) {
 			lastLeg = InvokeResult{}
 			if len(outputs) > 0 {
-				if err := e.appendWorkContext(req, outputs); err != nil {
+				if err := e.appendWorkContext(req, append(outputs, toolMedia...)); err != nil {
 					return InvokeResult{}, nil, err
 				}
-				outputs = nil
+				outputs, toolMedia = nil, nil
 			}
 			if summary != "" {
 				return InvokeResult{}, nil, errWorkCompleted
@@ -138,14 +138,14 @@ func (e *Engine) RunWork(ctx context.Context, req WorkTurnRequest) error {
 		}, func(leg InvokeResult, call Item, result toolResult) error {
 			emitToolResult(e, req.Run, leg.InvocationID, call, result, req.Emit)
 			outputs = append(outputs, Item{Type: ItemFunctionCallOutput, CallID: call.CallID, Output: result.Content})
-			outputs = append(outputs, mediaResultItems(result)...)
+			toolMedia = append(toolMedia, mediaResultItems(result)...)
 			return nil
 		})
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
 		if len(outputs) > 0 {
-			if err := e.appendWorkContext(req, outputs); err != nil {
+			if err := e.appendWorkContext(req, append(outputs, toolMedia...)); err != nil {
 				return err
 			}
 		}
