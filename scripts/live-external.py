@@ -3,13 +3,19 @@
 
 Invoke with built binary and supply provider key via hidden terminal input or stdin.
 Never run as part of ordinary CI. The three explicitly configured provider models
-are tested once on each of the two protocol wires.
+are tested once on each of the two protocol wires by default; --stream-only
+exercises one Streaming SSE request per wire.
 """
 import getpass
+import signal
 import json, os, sys, tempfile, subprocess, time, socket, secrets, urllib.request as u, urllib.error, http.cookies
 from pathlib import Path
-if len(sys.argv) != 2 or not __debug__:
- raise SystemExit('usage: python scripts/live-external.py /path/to/a1o (assertions enabled)')
+if len(sys.argv) not in (2,3) or (len(sys.argv)==3 and sys.argv[2] != '--stream-only') or not __debug__:
+ raise SystemExit('usage: python scripts/live-external.py /path/to/a1o [--stream-only] (assertions enabled)')
+stream_only=len(sys.argv)==3
+def deadline(*_):
+ raise TimeoutError('request wall deadline')
+signal.signal(signal.SIGALRM,deadline)
 key=(getpass.getpass('Opt-in paid test provider key: ') if sys.stdin.isatty() else sys.stdin.readline()).strip()
 assert key.startswith('sk-sp-')
 models=['deepseek-v4-flash-0731','qwen3.8-flash','deepseek-v4.1-flash-1017']
@@ -35,6 +41,15 @@ class Client:
    try: out=json.loads(body)
    except: out={'error':{'message':'non-JSON upstream error'}}
    return e.code,out
+ def stream(self,path,payload,headers):
+  request=u.Request(origin+path,data=json.dumps(payload).encode(),headers={'Content-Type':'application/json',**headers})
+  with op.open(request,timeout=95) as response:
+   assert response.status==200 and 'text/event-stream' in response.headers['Content-Type']
+   for line in response:
+    if line.startswith(b'data:'):
+     data=line[5:].strip()
+     if data == b'[DONE]': return
+     if data: yield json.loads(data)
  def api(self,path,payload=None,method=None):
   status,d=self.request('/api/'+path,payload,method,timeout=15)
   if not d.get('success'):
@@ -66,7 +81,7 @@ with tempfile.TemporaryDirectory(prefix='a1o-external-live-',dir='/tmp') as tmp:
    listing=user.api('token/');assert not any(t.get('key')==raw for t in listing)
    start=user.api('user/self')['quota']; print('Admin settings, normal-user account, issued key, model discovery passed; secret omitted from listing',flush=True)
    failures=[]; attempts=0; total=0
-   for protocol in ('openai','anthropic'):
+   for protocol in (() if stream_only else ('openai','anthropic')):
     for i,model in enumerate(models):
      # Bounded deterministic text tasks; second/third tests exercise multi-turn history.
      source=[{'role':'user','content':'I bought 4 books for 7 dollars each and a pencil for 3 dollars. Return only the total, in decimal digits.'}]
@@ -80,6 +95,7 @@ with tempfile.TemporaryDirectory(prefix='a1o-external-live-',dir='/tmp') as tmp:
      assert len(json.dumps(p).encode())+512 <10000
      begin=time.monotonic();attempts+=1
      try:
+      signal.alarm(120)
       status,result=external.request(path,p,headers=h,timeout=95)
       if status!=200:
        msg=str(result.get('error',{}).get('message','')).replace(key,'[REDACTED]').replace(raw,'[REDACTED]')[:260];raise RuntimeError('HTTP '+str(status)+' '+msg)
@@ -89,6 +105,32 @@ with tempfile.TemporaryDirectory(prefix='a1o-external-live-',dir='/tmp') as tmp:
       print(f'PASS {protocol} {model} {inp}+{out} tokens {time.monotonic()-begin:.2f}s expected={expected}',flush=True)
      except Exception as exc:
       print(f'FAIL {protocol} {model} {type(exc).__name__} {str(exc).replace(key,"[REDACTED]").replace(raw,"[REDACTED]")[:300]}',flush=True);failures.append((protocol,model))
+     finally: signal.alarm(0)
+   if stream_only:
+    for protocol,i in [('openai',0),('anthropic',1)]:
+     model=models[i]; source=[{'role':'user','content':'A test inventory has 18 units. Sell 5, receive 9, then sell 3. Return only the resulting count.'}]
+     if protocol=='openai':
+      p=dict(model=model,messages=source,max_tokens=512,reasoning_effort='low',stream=True,stream_options={'include_usage':True});path='/v1/chat/completions';h=header
+     else:
+      p=dict(model=aliases[i],messages=source,max_tokens=512,output_config={'effort':'low'},stream=True);path='/v1/messages';h={'x-api-key':'sk-'+raw,'anthropic-version':'2023-06-01'}
+     assert len(json.dumps(p).encode())+512<10000
+     begin=time.monotonic();attempts+=1;inp=out=0;answer='';ended=False
+     try:
+      signal.alarm(120)
+      for event in external.stream(path,p,h):
+       if protocol=='openai':
+        if event.get('usage'): inp=event['usage']['prompt_tokens'];out=event['usage']['completion_tokens']
+        for choice in event.get('choices',[]):
+         answer+=choice.get('delta',{}).get('content') or '';ended=ended or bool(choice.get('finish_reason'))
+       elif event.get('type')=='message_start': inp=event['message']['usage']['input_tokens']
+       elif event.get('type')=='content_block_delta': answer+=event.get('delta',{}).get('text','')
+       elif event.get('type')=='message_delta': out=event['usage']['output_tokens']
+       elif event.get('type')=='message_stop': ended=True
+      total+=inp+out;assert ended and inp>0 and out>0 and inp+out<=10000 and '19' in answer
+      print(f'PASS stream {protocol} {model} {inp}+{out} tokens {time.monotonic()-begin:.2f}s expected=19',flush=True)
+     except Exception as exc:
+      print(f'FAIL stream {protocol} {model} {type(exc).__name__} {str(exc).replace(key,"[REDACTED]").replace(raw,"[REDACTED]")[:300]}',flush=True);failures.append((protocol,model))
+     finally: signal.alarm(0)
    end=user.api('user/self')['quota']; token_after=user.api(f'token/{id}');print(f'Settlement user quota decrease={start-end}; token used quota={token_after["used_quota"]}; total provider tokens={total}; attempts={attempts}',flush=True)
    assert start>end and token_after['used_quota']>0
    rotated=user.api(f'token/{id}/rotate',{});status,_=external.request('/v1/models',headers=header);assert status in (401,403);status,_=external.request('/v1/models',headers={'Authorization':'Bearer sk-'+rotated['key']});assert status==200

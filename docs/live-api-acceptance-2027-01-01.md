@@ -21,3 +21,14 @@ Release baseline `d9881c1` with Norma-E v0.11.1. A fresh loopback-only process a
 All six passed. The fixture user quota decreased by 531 and the issued token's used quota increased by 531, exactly the sum of provider tokens at the intentionally configured 1:1 fixture rates. Key rotation passed. This does not establish real provider invoice reconciliation. On the first attempt the isolated binary did not inherit cloud HTTP(S) proxy configuration and returned 502 for all six; no successful upstream calls or settlement occurred. The successful run included the environment's HTTPS proxy / CA configuration.
 
 Reproduce explicitly (paid calls, not run by CI): `python scripts/live-external.py /path/to/a1o` and enter the test provider key at the hidden prompt. Use the same specified provider endpoints/models or adapt this opt-in script to a different authorized provider. The script destroys its disposable database on exit.
+
+## Streaming follow-up
+
+Re-ran the complete setup and issued-key flow on another empty installation with `--stream-only`. Two SSE responses were consumed through their protocol terminal events and usage was verified; both correctly solved the inventory calculation (19).
+
+| Wire | Model | Tokens (input + output) | Time |
+| --- | --- | ---: | ---: |
+| OpenAI Chat SSE | deepseek-v4-flash-0731 | 31 + 55 | 3.98s |
+| Anthropic Messages SSE | qwen3.8-flash | 77 + 79 | 1.47s |
+
+Both passed; user and token deltas were 242, identical to the combined provider usage. Key rotation and old-key rejection also passed. All eight real external API cases across the two installations took under five seconds each; no task exceeded the configured 4,096 context or returned 10k total tokens. The reproducible test now enforces a 120-second wall deadline for each request in addition to the socket timeout.
