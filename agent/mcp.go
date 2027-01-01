@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,9 +14,11 @@ import (
 	"sync"
 	"time"
 
+	normamcp "github.com/InfinRatio/norma-e/mcp"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"golang.org/x/sync/singleflight"
 
+	"github.com/InfinRatio/a1o-platform/common/client"
 	"github.com/InfinRatio/a1o-platform/common/config"
 	"github.com/InfinRatio/a1o-platform/model"
 )
@@ -114,6 +117,12 @@ func (m *MCPManager) CallTool(ctx context.Context, server *model.ChatMCPServer, 
 	if err != nil {
 		return "", false, err
 	}
+	if result == nil {
+		return "", false, errors.New("MCP 返回空结果")
+	}
+	if len(result.InputRequests) > 0 || result.RequestState != "" {
+		return "MCP 请求额外输入，需用户确认", true, nil
+	}
 	return mcpContentText(result), result.IsError, nil
 }
 
@@ -187,14 +196,14 @@ func (m *MCPManager) connect(ctx context.Context, server *model.ChatMCPServer, k
 	}
 	listCtx, cancelList := context.WithTimeout(dialCtx, mcpListTimeout)
 	defer cancelList()
-	listing, err := session.ListTools(listCtx, nil)
+	listing, err := normamcp.DiscoverTools(listCtx, session)
 	if err != nil {
 		_ = session.Close()
 		err = fmt.Errorf("MCP 服务器 %s 工具列表失败: %w", server.Name, err)
 		m.recordFailure(key, err)
 		return nil, err
 	}
-	entry := &mcpSession{session: session, tools: listing.Tools}
+	entry := &mcpSession{session: session, tools: listing}
 	m.mu.Lock()
 	m.sessions[key] = entry
 	var stale []*mcpSession
@@ -287,11 +296,35 @@ func transportFor(server *model.ChatMCPServer) (mcp.Transport, error) {
 		if strings.TrimSpace(server.URL) == "" {
 			return nil, fmt.Errorf("MCP 服务器 %s 缺少 URL", server.Name)
 		}
+		endpoint, err := url.Parse(server.URL)
+		if err != nil || endpoint.Hostname() == "" || endpoint.User != nil ||
+			(endpoint.Scheme != "https" && endpoint.Scheme != "http") {
+			return nil, errors.New("MCP 服务器 URL 必须是合法的 HTTP(S) 地址")
+		}
+		httpClient := &http.Client{Transport: http.DefaultTransport}
+		if server.OwnerId != model.ChatSkillOwnerGlobal {
+			// Personal MCP endpoints are untrusted user input. Validate the
+			// resolved destination in the dialer, not before a second DNS
+			// lookup. Administrator-managed private MCP servers still work.
+			httpClient = client.NewPublicContentClient()
+			httpClient.Timeout = 0 // MCP operations have their own bounded contexts
+		}
+		httpClient.Transport = &headerTransport{
+			base: httpClient.Transport, headers: decodeStringMap(server.Headers),
+			origin: endpoint,
+		}
+		httpClient.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 10 || !sameMCPOrigin(req.URL, endpoint) {
+				return errors.New("MCP 禁止跨站重定向")
+			}
+			return nil
+		}
 		return &mcp.StreamableClientTransport{
 			Endpoint:             server.URL,
-			HTTPClient:           &http.Client{Transport: &headerTransport{base: http.DefaultTransport, headers: decodeStringMap(server.Headers)}},
+			HTTPClient:           httpClient,
 			DisableStandaloneSSE: true,
 		}, nil
+
 	default:
 		return nil, fmt.Errorf("未知的 MCP 传输类型 %q", server.Transport)
 	}
@@ -312,13 +345,24 @@ func mcpStdioCommandAllowed(resolved string) bool {
 	return false
 }
 
-// headerTransport attaches configured headers to every request.
+// sameMCPOrigin refuses a changed scheme, host, or port (including downgrade
+// redirects) before credentials can leave the configured endpoint origin.
+func sameMCPOrigin(a, b *url.URL) bool {
+	return a != nil && b != nil && strings.EqualFold(a.Scheme, b.Scheme) &&
+		strings.EqualFold(a.Host, b.Host) && a.User == nil
+}
+
+// headerTransport attaches configured headers only to the configured origin.
 type headerTransport struct {
 	base    http.RoundTripper
 	headers map[string]string
+	origin  *url.URL
 }
 
 func (t *headerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if !sameMCPOrigin(req.URL, t.origin) {
+		return nil, errors.New("MCP 禁止跨站发送请求头")
+	}
 	clone := req.Clone(req.Context())
 	for name, value := range t.headers {
 		clone.Header.Set(name, value)
@@ -328,28 +372,7 @@ func (t *headerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 
 // mcpContentText flattens a tool result into the text fed back to the model.
 func mcpContentText(result *mcp.CallToolResult) string {
-	if result == nil {
-		return ""
-	}
-	var parts []string
-	for _, content := range result.Content {
-		switch value := content.(type) {
-		case *mcp.TextContent:
-			parts = append(parts, value.Text)
-		default:
-			raw, err := json.Marshal(content)
-			if err == nil {
-				parts = append(parts, string(raw))
-			}
-		}
-	}
-	if len(parts) == 0 && result.StructuredContent != nil {
-		raw, err := json.Marshal(result.StructuredContent)
-		if err == nil {
-			parts = append(parts, string(raw))
-		}
-	}
-	return strings.Join(parts, "\n")
+	return normamcp.TextResult(result)
 }
 
 // VirtualToolName maps (server, tool) to a model-safe function name:

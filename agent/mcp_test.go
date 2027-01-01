@@ -130,3 +130,39 @@ func TestMCPFailureBackoffExpiresAfterEdit(t *testing.T) {
 
 	require.Greater(t, atomic.LoadInt32(hits), afterFirstDial, "an edited server must be retried despite the old version's failure cache")
 }
+
+// A user's MCP URL is an outbound network destination, not permission to
+// reach the site's loopback/internal services. Admin-managed MCPs can still
+// access intentional private endpoints.
+func TestMCPPersonalEndpointCannotAccessLoopback(t *testing.T) {
+	server, hits := brokenMCPServer(t, 0)
+	row := mcpServerRow(1, "personal", server.URL, 42)
+	row.OwnerId = 123
+	_, err := NewMCPManager().ensure(context.Background(), row)
+	require.Error(t, err)
+	require.Zero(t, atomic.LoadInt32(hits))
+}
+
+func TestMCPRedirectNeverForwardsCredentialToAnotherOrigin(t *testing.T) {
+	var hits int32
+	destination := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(&hits, 1)
+		w.WriteHeader(http.StatusBadRequest)
+	}))
+	t.Cleanup(destination.Close)
+	var authenticated atomic.Bool
+	redirector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") == "Bearer fixture-secret" {
+			authenticated.Store(true)
+		}
+		http.Redirect(w, r, destination.URL, http.StatusTemporaryRedirect)
+	}))
+	t.Cleanup(redirector.Close)
+	row := mcpServerRow(1, "redirector", redirector.URL, 42)
+	headers := `{"Authorization":"Bearer fixture-secret"}`
+	row.Headers = &headers
+	_, err := NewMCPManager().ensure(context.Background(), row)
+	require.Error(t, err)
+	require.True(t, authenticated.Load(), "configured origin did not receive its credential")
+	require.Zero(t, atomic.LoadInt32(hits), "cross-origin redirect followed")
+}
