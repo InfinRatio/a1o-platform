@@ -31,6 +31,8 @@ export interface AgentRun {
   task_id: number;
   model: string;
   error: string;
+  model_token_budget?: number;
+  model_quota_budget?: number;
   created_time: number;
   updated_time: number;
 }
@@ -52,6 +54,8 @@ export interface RunProjection {
   prompt_tokens: number;
   completion_tokens: number;
   invocations: number;
+  model_spent_quota?: number;
+  model_spend_known?: boolean;
   // Reconciliation forensics, populated for needs_reconciliation runs: model
   // calls without a verifiable outcome and tool executions that started but
   // never recorded a result.
@@ -85,6 +89,9 @@ export interface StudioRunCreatePayload {
   model: string;
   agent_version_id?: number;
   reference_file_id?: number;
+  task_id?: number;
+  model_token_budget?: number;
+  model_quota_budget?: number;
 }
 
 export function newIdempotencyKey(): string {
@@ -101,10 +108,10 @@ export const workApi = {
     request<{ task: WorkTask; runs: AgentRun[] }>(`/api/studio/tasks/${taskId}`, { signal }),
   getRun: (runId: number, signal?: AbortSignal, notify = true) =>
     request<RunProjection>(`/api/studio/runs/${runId}`, { signal }, notify),
-  createRun: (payload: StudioRunCreatePayload) =>
+  createRun: (payload: StudioRunCreatePayload, idempotencyKey = newIdempotencyKey()) =>
     request<StudioRunCreateResult>('/api/studio/runs', {
       method: 'POST',
-      body: JSON.stringify({ kind: 'work', ...payload, idempotency_key: newIdempotencyKey() }),
+      body: JSON.stringify({ kind: 'work', ...payload, idempotency_key: idempotencyKey }),
     }),
   appendInput: (runId: number, content: string) =>
     request<{ input: { id: number }; created: boolean }>(`/api/studio/runs/${runId}/inputs`, {

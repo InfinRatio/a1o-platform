@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -42,6 +43,9 @@ type ChatSession struct {
 	Id             int      `json:"id"`
 	UserId         int      `json:"user_id" gorm:"index"`
 	Title          string   `json:"title" gorm:"type:varchar(255)"`
+	Pinned         bool     `json:"pinned" gorm:"not null;default:false"`
+	Archived       bool     `json:"archived" gorm:"not null;default:false"`
+	Project        string   `json:"project" gorm:"type:varchar(255);not null;default:''"`
 	Model          string   `json:"model" gorm:"type:varchar(255)"`
 	SystemPrompt   string   `json:"system_prompt" gorm:"type:text"`
 	Temperature    *float64 `json:"temperature"`
@@ -237,6 +241,45 @@ func GetUserChatSessions(userId int) ([]*ChatSession, error) {
 	var sessions []*ChatSession
 	err := DB.Where("user_id = ? AND privacy_purge_at = 0", userId).Order("updated_time desc").Find(&sessions).Error
 	return sessions, err
+}
+
+// SearchUserChatSessions searches only visible, owned sessions. Escape SQL
+// LIKE syntax to match the user's literal search.
+func SearchUserChatSessions(userId int, query string) ([]*ChatSession, error) {
+	if strings.TrimSpace(query) == "" {
+		return GetUserChatSessions(userId)
+	}
+	escaped := strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(strings.ToLower(strings.TrimSpace(query)))
+	q := "%" + escaped + "%"
+	var sessions []*ChatSession
+	err := DB.Where("user_id = ? AND privacy_purge_at = 0", userId).
+		Where("(LOWER(chat_sessions.title) LIKE ? ESCAPE '!' OR LOWER(chat_sessions.project) LIKE ? ESCAPE '!' OR EXISTS (SELECT 1 FROM chat_messages WHERE chat_messages.session_id = chat_sessions.id AND LOWER(chat_messages.content) LIKE ? ESCAPE '!'))", q, q, q).
+		Order("updated_time desc").Find(&sessions).Error
+	return sessions, err
+}
+
+// UpdateChatOrganization changes metadata without rewriting the model,
+// compaction state or sampling settings a concurrent turn may be using.
+func UpdateChatOrganization(session *ChatSession, pinned, archived *bool, project *string) error {
+	updates := make(map[string]any)
+	if pinned != nil {
+		updates["pinned"] = *pinned
+	}
+	if archived != nil {
+		updates["archived"] = *archived
+	}
+	if project != nil {
+		updates["project"] = *project
+	}
+	if len(updates) == 0 {
+		return nil
+	}
+	result := DB.Model(&ChatSession{}).Where("id = ? AND user_id = ? AND privacy_purge_at = 0", session.Id, session.UserId).Updates(updates)
+	if result.Error == nil && result.RowsAffected == 0 {
+		_, err := GetChatSessionById(session.Id, session.UserId)
+		return err
+	}
+	return result.Error
 }
 
 func UpdateChatSession(session *ChatSession) error {

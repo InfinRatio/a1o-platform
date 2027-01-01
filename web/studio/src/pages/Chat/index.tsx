@@ -1,8 +1,10 @@
 import React from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Bot, MessageSquarePlus, Pencil, Save, Settings2, Trash2, Wrench } from 'lucide-react';
+import { Archive, Bot, Folder, Menu, MessageSquarePlus, MoreHorizontal, PanelLeftClose, Pencil, Pin, Save, Search, Settings2, Trash2, Wrench } from 'lucide-react';
 
+import ModelPicker from '@/components/ModelPicker';
+import { studioRequest } from '@/helpers/studioRequest';
 import { ModelAccess } from '@/components/ModelAccess';
 import { API } from '@/helpers/api';
 import { isChatImage, uploadSize } from '@/helpers/uploadLimits';
@@ -26,6 +28,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import {
   Select,
   SelectContent,
@@ -63,11 +66,35 @@ const Chat = () => {
   const { t } = useTranslation();
   const { user } = useUser();
   const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [sidebarOpen, setSidebarOpen] = React.useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = React.useState(false);
+  const [searchText, setSearchText] = React.useState('');
+  const [searchRows, setSearchRows] = React.useState<ChatSession[] | null>();
+  const [archiveView, setArchiveView] = React.useState(false);
+  const [projectFilter, setProjectFilter] = React.useState('');
+  const [projectTarget, setProjectTarget] = React.useState<ChatSession | null>(null);
+  const [projectName, setProjectName] = React.useState('');
+  const [editMessage, setEditMessage] = React.useState<DisplayMessage | null>(null);
+  const [editedContent, setEditedContent] = React.useState('');
+  const [uploading, setUploading] = React.useState(false);
+  const uploadingRef = React.useRef(false);
+  const [prices, setPrices] = React.useState<Record<string, { input: number; output: number }>>({});
+
   const [sessions, setSessions] = React.useState<ChatSession[]>([]);
   const [activeSession, setActiveSession] = React.useState<ChatSession | null>(null);
   const [agents, setAgents] = React.useState<AgentView[]>([]);
   const [messages, setMessages] = React.useState<DisplayMessage[]>([]);
   const [input, setInput] = React.useState('');
+  React.useEffect(() => {
+    const draft = (location.state as { studioDraft?: unknown } | null)?.studioDraft;
+    if (typeof draft === 'string') {
+      setInput(draft);
+      void navigate(location.pathname + location.search, { replace: true, state: null });
+    }
+  }, [location.state, location.pathname, location.search, navigate]);
+
   const [files, setFiles] = React.useState<ChatFile[]>([]);
   const [libraries, setLibraries] = React.useState<KnowledgeLibrary[]>([]);
   const [libraryListFailed, setLibraryListFailed] = React.useState(false);
@@ -146,10 +173,31 @@ const Chat = () => {
 
   const reloadSessions = React.useCallback(async () => {
     try {
-      setSessions(await chatApi.listSessions());
+      setSessions((await chatApi.listSessions()) ?? []);
     } catch {
       // chatApi toasts the error
     }
+  }, []);
+
+  React.useEffect(() => {
+    const query = searchText.trim();
+    if (!query) { setSearchRows(undefined); return; }
+    setSearchRows(undefined);
+    const request = new AbortController();
+    const timer = setTimeout(() => {
+      chatApi.listSessions(query, request.signal).then((rows) => {
+        if (!request.signal.aborted) setSearchRows(rows ?? []);
+      }).catch(() => { if (!request.signal.aborted) setSearchRows(null); });
+    }, 250);
+    return () => { clearTimeout(timer); request.abort(); };
+  }, [searchText, sessions]);
+
+  React.useEffect(() => {
+    const abort = new AbortController();
+    studioRequest<{models: { name: string; usable: boolean; price?: { input: number; output: number } }[]}>('/api/studio/models', {signal: abort.signal, cache: 'no-store'}, false)
+      .then(({models}) => { if (!abort.signal.aborted) setPrices(Object.fromEntries(models.filter(m => m.usable && m.price).map(m => [m.name, m.price!]))); })
+      .catch(() => undefined);
+    return () => abort.abort();
   }, []);
 
   const loadMessages = React.useCallback(async (sessionId: number) => {
@@ -159,6 +207,7 @@ const Chat = () => {
       role: row.role,
       content: row.content,
       sources: row.sources,
+      fileIds: (() => { try { const parts = JSON.parse(row.parts || '[]') as { file_id?: number }[]; return parts.flatMap(part => part.file_id ? [part.file_id] : []); } catch { return []; } })(),
       toolResult:
         row.role === 'tool'
           ? { id: row.tool_call_id || '', name: row.name || '', content: row.content, isError: false }
@@ -168,7 +217,8 @@ const Chat = () => {
 
   const openSession = React.useCallback(
     async (session: ChatSession) => {
-      if (abortRef.current || creating.current) return;
+      if (abortRef.current || creating.current || uploadingRef.current) return;
+      setSidebarOpen(false);
       activeSessionRef.current = session.id;
       setActiveSession(session);
       setMessages([]);
@@ -253,7 +303,8 @@ const Chat = () => {
   }, [sessionParam, sessions]);
 
   const createSession = React.useCallback(async (attachmentId?: number) => {
-    if (abortRef.current || creating.current || !models.length) return false;
+    if (abortRef.current || creating.current || uploadingRef.current || !models.length) return false;
+    setSidebarOpen(false);
     creating.current = true;
     setCreatingSession(true);
     const fallback = defaultModel || models[0];
@@ -307,30 +358,32 @@ const Chat = () => {
     );
   };
 
-  const uploadFile = async (file: File) => {
+  const uploadFiles = async (incoming: File[]) => {
+    if (uploadingRef.current || abortRef.current || creating.current) return;
+    uploadingRef.current = true;
+    setUploading(true);
     setStreamError('');
     const fileLimit = bootstrap?.max_file_bytes ?? 20 * 1024 * 1024;
     const textLimit = bootstrap?.max_text_file_bytes ?? 256 * 1024;
-    if (file.size > fileLimit) {
-      setStreamError(t('studio.errors.fileLimit', { limit: uploadSize(fileLimit) }));
-      return;
-    }
+    const failures: string[] = [];
+    // Upload sequentially: one rejected file shouldn't drop the other valid
+    // selections, and the send button remains disabled until all are ready.
     try {
-      if (file.size > textLimit && !(await isChatImage(file))) {
-        setStreamError(t('studio.errors.textFileLimit', { limit: uploadSize(textLimit) }));
-        return;
+      for (const file of incoming) {
+        try {
+          if (file.size > fileLimit) throw new Error(t('studio.errors.fileLimit', { limit: uploadSize(fileLimit) }));
+          const extractable = /\.(pdf|docx|xlsx|pptx)$/i.test(file.name);
+          if (!extractable && file.size > textLimit && !(await isChatImage(file)))
+            throw new Error(t('studio.errors.textFileLimit', { limit: uploadSize(textLimit) }));
+          const stored = await chatApi.uploadFile(file);
+          setFiles((current) => [stored, ...current]);
+          setSelectedFileIds((current) => [...current, stored.id]);
+        } catch (error) {
+          failures.push(file.name + ': ' + (error instanceof Error ? error.message : t('studio.errors.uploadRead')));
+        }
       }
-    } catch {
-      setStreamError(t('studio.errors.uploadRead'));
-      return;
-    }
-    try {
-      const stored = await chatApi.uploadFile(file);
-      setFiles((current) => [stored, ...current]);
-      setSelectedFileIds((current) => [...current, stored.id]);
-    } catch {
-      // chatApi toasts the error
-    }
+      if (failures.length) setStreamError(failures.join('\n'));
+    } finally { uploadingRef.current = false; setUploading(false); }
   };
 
   const saveSettings = async (value: ChatSettingsValue) => {
@@ -412,7 +465,7 @@ const Chat = () => {
   };
 
   const send = async () => {
-    if (abortRef.current || branching || settingLibrary || creating.current) return;
+    if (abortRef.current || branching || settingLibrary || creating.current || uploadingRef.current) return;
     const content = input.trim();
     if (!content && selectedFileIds.length === 0) return;
     const target = activeSession || await createSession();
@@ -433,21 +486,26 @@ const Chat = () => {
   };
 
   const regenerate = async () => {
-    if (!activeSession || !lastUser || abortRef.current || branching) return;
+    const branchFrom = editMessage || lastUser;
+    if (!activeSession || !branchFrom || abortRef.current || branching || uploadingRef.current) return;
+    if (editMessage && !editedContent.trim()) return;
     setBranching(true);
     setStreamError('');
     try {
       const baseTitle = [...(activeSession.title || t('chat.untitled'))].slice(0, 45).join('');
-      const result = await chatApi.branch(activeSession.id, lastUser.id, t('chat.branchTitle', { title: baseTitle }));
+      const result = await chatApi.branch(activeSession.id, branchFrom.id, t('chat.branchTitle', { title: baseTitle }), editMessage ? editedContent.trim() : undefined);
       activeSessionRef.current = result.session.id;
       setActiveSession(result.session);
       setSelectedFileIds([]);
-      setMessages((current) => current.slice(0, current.findIndex((message) => message.id === lastUser.id) + 1));
+      setMessages([]);
+      try { setMessages(await loadMessages(result.session.id)); } catch { /* Branch exists; stream reloads history. */ }
+      setEditMessage(null);
       setSearchParams({ session: String(result.session.id) }, { replace: true });
       setConfirmBranch(false);
       await streamTurn(result.session.id, '', [], { retryMessageId: result.message_id, skillIds: selectedSkillIds });
     } catch (error) {
       setConfirmBranch(false);
+      setEditMessage(null);
       setStreamError(error instanceof Error ? error.message : t('chat.requestFailed'));
     } finally {
       setBranching(false);
@@ -552,7 +610,7 @@ const Chat = () => {
   };
 
   const changeModel = async (model: string) => {
-    if (!model) return;
+    if (!model || streaming || uploadingRef.current || branching) return;
     if (!activeSession) {
       setDefaultModel(model);
       return;
@@ -665,103 +723,98 @@ const Chat = () => {
     }
   };
 
-  return (
-    <div className='mx-auto w-full max-w-6xl px-4 py-4'>
-      <div className='flex h-[calc(100vh-7rem)] min-h-[480px] overflow-hidden rounded-xl border'>
-        <div className='flex w-64 flex-col border-e bg-muted/40'>
-          <div className='p-2.5'>
-            <Button className='w-full' disabled={!models.length} onClick={() => { void createSession(); }}>
-              <MessageSquarePlus /> {t('chat.newChat')}
-            </Button>
-          </div>
-          <div className='flex-1 overflow-y-auto px-2'>
-            {sessions.map((session) => (
-              <div
-                key={session.id}
-                onClick={() => {
-                  if (streaming || branching) return;
-                  setSearchParams({ session: String(session.id) }, { replace: true });
-                  void openSession(session);
-                }}
-                className={
-                  'group mb-0.5 flex cursor-pointer items-center justify-between rounded-md px-2.5 py-2 text-sm ' +
-                  (activeSession?.id === session.id ? 'bg-accent text-accent-foreground' : 'hover:bg-accent/60')
-                }
-              >
-                <span className='max-w-[150px] truncate'>
-                  {session.title || t('chat.untitled')}
-                </span>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild onClick={(event) => event.stopPropagation()}>
-                    <Button
-                      variant='ghost'
-                      size='icon-sm'
-                      className='opacity-0 transition-opacity group-hover:opacity-100'
-                      disabled={streaming || branching}
-                      onClick={(event) => event.stopPropagation()}
-                    >
-                      <Pencil className='size-3.5' />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align='end'>
-                    <DropdownMenuItem
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        setRenameTarget(session);
-                        setRenameValue(session.title);
-                      }}
-                    >
-                      <Pencil /> {t('chat.rename')}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      variant='destructive'
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        setDeleteTarget(session);
-                      }}
-                    >
-                      <Trash2 /> {t('chat.delete')}
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </div>
-            ))}
-          </div>
-          <div className='text-muted-foreground flex items-center justify-between border-t px-3 py-2 text-xs'>
-            <span>{t('chat.balance')}</span>
-            <span>{renderQuota(quota, t)}</span>
-          </div>
-          <div className='flex gap-1.5 border-t p-2.5'>
-            <Button variant='outline' size='sm' className='flex-1' onClick={() => setToolsOpen(true)}>
-              <Wrench /> {t('chat.toolsManager')}
-            </Button>
-            <Button
-              variant='outline'
-              size='icon-sm'
-              disabled={!activeSession}
-              onClick={() => {
-                setSaveAgentName(activeSession?.title || '');
-                setSaveAgentDesc('');
-                setSaveAgentOpen(true);
-              }}
-              title={t('chat.saveAgent')}
-            >
-              <Save />
-            </Button>
-            <Button
-              variant='outline'
-              size='icon-sm'
-              disabled={!activeSession}
-              onClick={() => setSettingsOpen(true)}
-              title={t('chat.settings')}
-            >
-              <Settings2 />
-            </Button>
-          </div>
+  const organize = async (session: ChatSession, organization: Pick<Partial<ChatSession>, 'pinned' | 'archived' | 'project'>) => {
+    try {
+      const updated = await chatApi.organizeSession(session.id, organization);
+      setSessions(current => current.map(s => s.id === session.id ? updated : s));
+      setActiveSession(current => current?.id === session.id ? updated : current);
+    } catch { /* The request already surfaces its failure. */ }
+  };
+  const allProjects = [...new Set(sessions.map(s => s.project).filter((value): value is string => !!value))].sort();
+  const filteredSessions = (searchText.trim() ? searchRows ?? [] : sessions)
+    .filter(session => Boolean(session.archived) === archiveView && (!projectFilter || projectFilter === session.project))
+    .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || b.updated_time - a.updated_time);
+  const activeModel = activeSession?.model || defaultModel || models[0] || '';
+  const price = prices[activeModel];
+  const displayMessages = React.useMemo(() => messages.map(message => message.fileIds?.length ? {
+    ...message, attachments: message.fileIds.map(id => {
+      const file = files.find(item => item.id === id);
+      return {id, name: file?.name ?? ('#' + id), kind: file?.kind ?? 'text'} as const;
+    }),
+  } : message), [messages, files]);
+
+  const sidebar = (
+    <>
+      <div className='space-y-2 p-2.5'>
+        <Button className='w-full' disabled={!models.length || streaming || uploading || branching} onClick={() => { void createSession(); }}>
+          <MessageSquarePlus /> {t('chat.newChat')}
+        </Button>
+        <div className='relative'>
+          <Search className='absolute start-2.5 top-2.5 size-4 text-muted-foreground' />
+          <Input className='ps-8' maxLength={100} type='search' value={searchText} onChange={(event) => setSearchText(event.target.value)} placeholder={t('chat.searchHistory')} aria-label={t('chat.searchHistory')} />
         </div>
+        <div className='flex gap-1'>
+          <Button size='sm' className='flex-1' variant={archiveView ? 'outline' : 'secondary'} onClick={() => setArchiveView(false)}>{t('chat.activeHistory')}</Button>
+          <Button size='sm' className='flex-1' variant={archiveView ? 'secondary' : 'outline'} onClick={() => setArchiveView(true)}><Archive /> {t('chat.archiveHistory')}</Button>
+        </div>
+        {!!allProjects.length && <select className='w-full min-w-0 rounded-md border bg-background px-2 py-1 text-sm' aria-label={t('chat.projects')} value={projectFilter} onChange={event => setProjectFilter(event.target.value)}>
+          <option value=''>{t('chat.allProjects')}</option>
+          {allProjects.map(project => <option key={project} value={project}>{project}</option>)}
+        </select>}
+      </div>
+      <div className='min-h-0 flex-1 overflow-y-auto px-2'>
+        {searchText.trim() && searchRows === undefined && <p className='text-muted-foreground p-2 text-xs' role='status'>{t('studio.list.loading')}</p>}
+        {searchText.trim() && searchRows === null && <p className='text-destructive p-2 text-xs' role='alert'>{t('studio.list.failed')}</p>}
+        {filteredSessions.length === 0 && (!searchText.trim() || Array.isArray(searchRows)) && <p className='text-muted-foreground p-2 text-xs'>{t('chat.noHistory')}</p>}
+        {filteredSessions.map(session => (
+          <div key={session.id} className={'mb-0.5 flex min-w-0 items-center rounded-md text-sm ' + (activeSession?.id === session.id ? 'bg-accent' : 'hover:bg-accent/60')}>
+            <button type='button' className='min-w-0 flex-1 px-2 py-2 text-start' disabled={streaming || branching || uploading}
+              aria-current={activeSession?.id === session.id ? 'page' : undefined}
+              onClick={() => { setSearchParams({ session: String(session.id) }, { replace: true }); void openSession(session); }}>
+              <span className='flex min-w-0 items-center gap-1'>
+                {session.pinned && <Pin className='size-3 shrink-0' />}
+                <span className='truncate'>{session.title || t('chat.untitled')}</span>
+              </span>
+              {session.project && <span className='text-muted-foreground block truncate text-xs'>{session.project}</span>}
+            </button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild><Button variant='ghost' size='icon-sm' className='shrink-0' aria-label={t('chat.sessionActions')} disabled={streaming || branching || uploading}><MoreHorizontal /></Button></DropdownMenuTrigger>
+              <DropdownMenuContent align='end'>
+                <DropdownMenuItem onClick={() => { setRenameTarget(session); setRenameValue(session.title); }}><Pencil /> {t('chat.rename')}</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => void organize(session, { pinned: !session.pinned })}><Pin /> {t(session.pinned ? 'chat.unpin' : 'chat.pin')}</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => void organize(session, { archived: !session.archived })}><Archive /> {t(session.archived ? 'chat.unarchive' : 'chat.archive')}</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => { setProjectTarget(session); setProjectName(session.project ?? ''); }}><Folder /> {t('chat.setProject')}</DropdownMenuItem>
+                <DropdownMenuItem variant='destructive' onClick={() => setDeleteTarget(session)}><Trash2 /> {t('chat.delete')}</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        ))}
+      </div>
+      <div className='text-muted-foreground flex items-center justify-between border-t px-3 py-2 text-xs'><span>{t('chat.balance')}</span><span>{renderQuota(quota, t)}</span></div>
+      <div className='flex gap-1.5 border-t p-2.5'>
+        <Button variant='outline' size='sm' className='flex-1' onClick={() => { setSidebarOpen(false); setToolsOpen(true); }}><Wrench /> {t('chat.toolsManager')}</Button>
+        <Button variant='outline' size='icon-sm' disabled={!activeSession} onClick={() => { setSidebarOpen(false); setSaveAgentName(activeSession?.title || ''); setSaveAgentDesc(''); setSaveAgentOpen(true); }} title={t('chat.saveAgent')} aria-label={t('chat.saveAgent')}><Save /></Button>
+        <Button variant='outline' size='icon-sm' disabled={!activeSession || streaming} onClick={() => { setSidebarOpen(false); setSettingsOpen(true); }} title={t('chat.settings')} aria-label={t('chat.settings')}><Settings2 /></Button>
+      </div>
+    </>
+  );
+
+  return (
+    <div className='mx-auto w-full max-w-7xl px-1 py-1 sm:px-4 sm:py-4'>
+      <div className='flex h-[calc(100dvh-6.25rem)] min-h-[240px] overflow-hidden rounded-xl border sm:h-[calc(100dvh-7rem)]'>
+        {!sidebarCollapsed && <aside className='hidden w-64 shrink-0 flex-col border-e bg-muted/40 md:flex'>{sidebar}</aside>}
+        <Dialog open={sidebarOpen} onOpenChange={setSidebarOpen}>
+          <DialogContent className='max-h-[90dvh] h-[min(90dvh,42rem)] flex flex-col gap-0 overflow-hidden p-2 pt-10 sm:max-w-sm'>
+            <DialogTitle className='sr-only'>{t('chat.history')}</DialogTitle>
+            <DialogDescription className='sr-only'>{t('chat.searchHistory')}</DialogDescription>
+            {sidebar}
+          </DialogContent>
+        </Dialog>
         <div className='flex min-w-0 flex-1 flex-col'>
-          <div className='flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2'>
+          <div className='flex flex-wrap items-center justify-between gap-2 border-b px-2 sm:px-4 py-2'>
             <div className='flex min-w-0 items-center gap-2'>
+              <Button variant='ghost' size='icon' className='size-9 md:hidden' title={t('chat.history')} aria-label={t('chat.history')} onClick={() => setSidebarOpen(true)}><Menu /></Button>
+              <Button variant='ghost' size='icon-sm' className='hidden md:inline-flex' title={t('chat.history')} aria-label={t('chat.history')} aria-expanded={!sidebarCollapsed} onClick={() => setSidebarCollapsed(value => !value)}>{sidebarCollapsed ? <Menu /> : <PanelLeftClose />}</Button>
               <strong className='truncate text-sm'>{activeSession?.title || t('chat.title')}</strong>
               {activeAgent && (
                 <Badge variant='secondary' className='gap-1'>
@@ -778,22 +831,9 @@ const Chat = () => {
                 session={activeSession}
                 input={input}
               />
-              <Select
-                value={activeSession ? activeSession.model : defaultModel || models[0] || ''}
-                onValueChange={changeModel}
-                disabled={models.length === 0}
-              >
-                <SelectTrigger size='sm' className='w-24 sm:w-52'>
-                  <SelectValue placeholder={t('chat.model')} />
-                </SelectTrigger>
-                <SelectContent className='max-h-72'>
-                  {models.map((model) => (
-                    <SelectItem key={model} value={model}>
-                      {model}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <ModelPicker value={activeModel} onValueChange={changeModel} models={models} purpose='chat'
+                disabled={!models.length || streaming || branching || uploading} placeholder={t('chat.model')} className='w-44 sm:w-64' />
+
             </div>
           </div>
           {modelState === 'error' && <Button variant='outline' onClick={reloadModels}>{t('studio.list.retry')}</Button>}
@@ -808,7 +848,7 @@ const Chat = () => {
                 <Button variant='outline' asChild><Link to='/work'>{t('studio.home.work.title')}</Link></Button>
               </div>
             </div>
-          ) : <ChatMessageList messages={messages} emptyHint={emptyHint} />}
+          ) : <ChatMessageList key={activeSession.id} messages={displayMessages} emptyHint={emptyHint} onEdit={streaming || branching || uploading ? undefined : (message) => { setEditMessage(message); setEditedContent(message.content); setConfirmBranch(true); }} />}
           {turnSettlement && turnSettlement.sessionId === activeSession?.id && (
             <div className='text-muted-foreground flex flex-wrap items-center gap-x-3 px-4 py-1 text-xs' role='status'>
               {turnSettlement.usage ? <SettlementDetails usage={turnSettlement.usage} /> : (
@@ -833,7 +873,7 @@ const Chat = () => {
           )}
           {activeSession && lastUser && !streaming && (
             <div className='px-4 py-1'>
-              <Button variant='ghost' size='sm' disabled={branching || settingLibrary} onClick={() => setConfirmBranch(true)}>
+              <Button variant='ghost' size='sm' disabled={branching || settingLibrary} onClick={() => { setEditMessage(null); setConfirmBranch(true); }}>
                 {t(turnFailed ? 'chat.retryTurn' : 'chat.regenerate')}
               </Button>
             </div>
@@ -865,9 +905,12 @@ const Chat = () => {
               )}
             </div>
           )}
+          {!!price && !!input.trim() && <p className='text-muted-foreground px-3 py-1 text-xs' title={t('chat.estimateHint')}>
+            {t('chat.estimateInput', { amount: renderQuota(Math.ceil(new TextEncoder().encode(input).length * price.input / 1_000_000), t, 6), output: renderQuota(Math.ceil((activeSession?.max_tokens || 4096) * price.output / 1_000_000), t, 6) })} · {t('chat.estimateHint')}
+          </p>}
           <ChatComposer
-            busy={creatingSession}
-            disabled={!activeSession && !models.length}
+            busy={creatingSession || uploading}
+            disabled={!activeModel || !models.includes(activeModel) || quota <= 0 || branching || settingLibrary}
             value={input}
             onChange={setInput}
             onSend={send}
@@ -876,23 +919,32 @@ const Chat = () => {
             files={files}
             selectedFileIds={selectedFileIds}
             onToggleFile={toggleFile}
-            onUpload={uploadFile}
+            onUpload={uploadFiles}
             skills={sessionSkills}
             selectedSkillIds={selectedSkillIds}
             onToggleSkill={toggleSkill}
           />
         </div>
       </div>
-      <Dialog open={confirmBranch} onOpenChange={(open) => { if (!branching) setConfirmBranch(open); }}>
+      <Dialog open={confirmBranch} onOpenChange={(open) => { if (!branching) { setConfirmBranch(open); if (!open) setEditMessage(null); } }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{t(turnFailed ? 'chat.retryTurn' : 'chat.regenerate')}</DialogTitle>
+            <DialogTitle>{t(editMessage ? 'chat.editMessage' : turnFailed ? 'chat.retryTurn' : 'chat.regenerate')}</DialogTitle>
             <DialogDescription>{t('chat.branchDescription')}</DialogDescription>
+            {editMessage && <Textarea aria-label={t('chat.editMessage')} rows={6} value={editedContent} maxLength={32768} onChange={event => setEditedContent(event.target.value)} />}
           </DialogHeader>
           <DialogFooter>
-            <Button variant='outline' disabled={branching} onClick={() => setConfirmBranch(false)}>{t('chat.cancel')}</Button>
-            <Button disabled={branching} onClick={() => void regenerate()}>{t('chat.branchConfirm')}</Button>
+            <Button variant='outline' disabled={branching} onClick={() => { setConfirmBranch(false); setEditMessage(null); }}>{t('chat.cancel')}</Button>
+            <Button disabled={branching || !!editMessage && !editedContent.trim()} onClick={() => void regenerate()}>{t('chat.branchConfirm')}</Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={!!projectTarget} onOpenChange={open => { if (!open) setProjectTarget(null); }}>
+        <DialogContent className='sm:max-w-sm'>
+          <DialogHeader><DialogTitle>{t('chat.setProject')}</DialogTitle><DialogDescription>{t('chat.projectHint')}</DialogDescription></DialogHeader>
+          <Input value={projectName} maxLength={63} onChange={event => setProjectName(event.target.value)} aria-label={t('chat.projects')} />
+          <DialogFooter><Button variant='outline' onClick={() => setProjectTarget(null)}>{t('chat.cancel')}</Button>
+            <Button onClick={() => { if (projectTarget) void organize(projectTarget, { project: projectName.trim() }); setProjectTarget(null); }}>{t('chat.save')}</Button></DialogFooter>
         </DialogContent>
       </Dialog>
       <ChatSettingsModal

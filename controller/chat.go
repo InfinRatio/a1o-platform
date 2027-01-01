@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -46,6 +47,11 @@ type chatSessionPayload struct {
 	// AgentVersionId binds the session to an immutable agent version at
 	// creation; 0 keeps a plain session. The binding never changes after.
 	AgentVersionId int `json:"agent_version_id"`
+	Organization   *struct {
+		Pinned   *bool   `json:"pinned"`
+		Archived *bool   `json:"archived"`
+		Project  *string `json:"project"`
+	} `json:"organization"`
 }
 
 // validateChatSession clamps session fields into safe ranges.
@@ -90,7 +96,12 @@ func applyChatSessionPayload(session *model.ChatSession, payload *chatSessionPay
 
 // GetChatSessions lists the caller's sessions, newest activity first.
 func GetChatSessions(c *gin.Context) {
-	sessions, err := model.GetUserChatSessions(c.GetInt(ctxkey.Id))
+	query := strings.TrimSpace(c.Query("q"))
+	if len(query) > 400 {
+		chatError(c, errors.New("搜索词太长"))
+		return
+	}
+	sessions, err := model.SearchUserChatSessions(c.GetInt(ctxkey.Id), query)
 	if err != nil {
 		chatError(c, err)
 		return
@@ -190,6 +201,28 @@ func UpdateChatSession(c *gin.Context) {
 		chatError(c, err)
 		return
 	}
+	if payload.Organization != nil {
+		o := payload.Organization
+		if o.Project != nil {
+			project := strings.TrimSpace(*o.Project)
+			if len(project) > 255 {
+				chatError(c, errors.New("项目名称太长"))
+				return
+			}
+			o.Project = &project
+		}
+		if err := model.UpdateChatOrganization(session, o.Pinned, o.Archived, o.Project); err != nil {
+			chatError(c, err)
+			return
+		}
+		session, err = model.GetChatSessionById(id, c.GetInt(ctxkey.Id))
+		if err != nil {
+			chatError(c, err)
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"success": true, "data": session})
+		return
+	}
 	if err := applyChatSessionPayload(session, &payload); err != nil {
 		chatError(c, err)
 		return
@@ -248,10 +281,11 @@ func BranchChatTurn(c *gin.Context) {
 	}
 	defer chatRunningSessions.Delete(id)
 	var input struct {
-		MessageID int    `json:"message_id"`
-		Title     string `json:"title"`
+		MessageID int     `json:"message_id"`
+		Title     string  `json:"title"`
+		Content   *string `json:"content"`
 	}
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 4096)
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 256<<10)
 	if c.ShouldBindJSON(&input) != nil || input.MessageID <= 0 || input.Title == "" || len(input.Title) > 255 {
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "code": "retry_unavailable"})
 		return
@@ -261,7 +295,18 @@ func BranchChatTurn(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"success": false, "code": "retry_unavailable"})
 		return
 	}
-	branch, copiedMessageID, err := model.BranchChatSession(c.Request.Context(), session, input.MessageID, input.Title)
+	var branch *model.ChatSession
+	var copiedMessageID int
+	if input.Content != nil {
+		content := strings.TrimSpace(*input.Content)
+		if content == "" || len(content) > 128<<10 {
+			c.JSON(http.StatusBadRequest, gin.H{"success": false, "code": "retry_unavailable"})
+			return
+		}
+		branch, copiedMessageID, err = model.BranchChatSessionEdited(c.Request.Context(), session, input.MessageID, input.Title, content)
+	} else {
+		branch, copiedMessageID, err = model.BranchChatSession(c.Request.Context(), session, input.MessageID, input.Title)
+	}
 	if err != nil {
 		if errors.Is(err, model.ErrChatBranchUnavailable) {
 			c.JSON(http.StatusConflict, gin.H{"success": false, "code": "retry_unavailable"})
@@ -606,9 +651,10 @@ func GetChatFiles(c *gin.Context) {
 
 func chatUploadError(c *gin.Context, code string, bytes int64) {
 	message := map[string]string{
-		"file_required":      "请选择要上传的文件",
-		"upload_read_failed": "无法读取上传的文件，请重新选择",
-		"upload_save_failed": "文件保存失败，请稍后重试",
+		"file_required":           "请选择要上传的文件",
+		"upload_read_failed":      "无法读取上传的文件，请重新选择",
+		"upload_save_failed":      "文件保存失败，请稍后重试",
+		"document_extract_failed": "无法提取可读文档文字（扫描件需要先 OCR）",
 	}[code]
 	result := gin.H{"success": false, "code": code, "message": message}
 	if bytes > 0 {
@@ -657,14 +703,28 @@ func UploadChatFile(c *gin.Context) {
 		return
 	}
 	kind := model.ChatFileKindText
+	name := fileHeader.Filename
 	contentType := http.DetectContentType(payload)
+	extension := strings.ToLower(filepath.Ext(name))
 	if strings.HasPrefix(contentType, "image/") {
 		kind = model.ChatFileKindImage
-	} else if int64(len(payload)) > maxChatTextFileBytes {
+	} else if extension == ".pdf" || extension == ".docx" || extension == ".xlsx" || extension == ".pptx" {
+		// Chat's text attachments are inlined on every model leg. Store a
+		// clearly named extracted-text file rather than accidentally sending
+		// raw binary or misleading users about native document support.
+		extracted, extractErr := model.ExtractKnowledgeText(c.Request.Context(), extension, payload)
+		if extractErr != nil || strings.TrimSpace(extracted) == "" {
+			chatUploadError(c, "document_extract_failed", 0)
+			return
+		}
+		payload = []byte(extracted)
+		name = filepath.Base(name) + ".txt"
+	}
+	if kind == model.ChatFileKindText && int64(len(payload)) > maxChatTextFileBytes {
 		chatUploadError(c, "text_file_too_large", maxChatTextFileBytes)
 		return
 	}
-	stored, err := model.SaveChatFilePayload(userId, kind, fileHeader.Filename, payload)
+	stored, err := model.SaveChatFilePayload(userId, kind, name, payload)
 	if err != nil {
 		chatUploadError(c, "upload_save_failed", 0)
 		return

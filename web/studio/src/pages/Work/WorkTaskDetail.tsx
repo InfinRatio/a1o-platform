@@ -1,9 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Ban, RotateCcw, Send } from 'lucide-react';
+import { ArrowLeft, Ban, Bell, Download, Plus, RotateCcw, Send } from 'lucide-react';
 
-import { formatStudioDate } from '@/helpers/render';
+import DOMPurify from 'dompurify';
+import { marked } from 'marked';
+import { showSuccess } from '@/helpers/utils';
+import { formatStudioDate, renderQuota } from '@/helpers/render';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -29,6 +32,8 @@ import {
 
 const WorkTaskDetailView: React.FC<{ taskId: string | undefined }> = ({ taskId }) => {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const [notifyRun, setNotifyRun] = useState<number>();
   const [task, setTask] = useState<WorkTask | null>(null);
   const [runs, setRuns] = useState<AgentRun[]>([]);
   const [selectedRunId, setSelectedRunId] = useState<number | null>(null);
@@ -57,6 +62,23 @@ const WorkTaskDetailView: React.FC<{ taskId: string | undefined }> = ({ taskId }
   const selectedRun = runs.find((run) => run.id === selectedRunId) || null;
   const status = selectedRun?.status;
   const active = status ? isRunActive(status) : false;
+  useEffect(() => {
+    if (!notifyRun || notifyRun !== selectedRunId || !status || !isRunTerminal(status)) return;
+    setNotifyRun(undefined);
+    const message = t('work.finishedNotice', { title: task?.title ?? '', status: t(`work.status.${status}`) });
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && document.hidden) {
+      try { new Notification(message); return; } catch { /* Notifications may be disabled on this browser. */ }
+    }
+    showSuccess(message);
+  }, [notifyRun, selectedRunId, status, task?.title, t]);
+  const enableNotification = async () => {
+    if (!selectedRunId) return;
+    if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+      try { await Notification.requestPermission(); } catch { /* fall back to in-page toast */ }
+    }
+    setNotifyRun(selectedRunId);
+    showSuccess(t('work.notifyEnabled'));
+  };
 
   const selectRun = useCallback((runId: number | null) => {
     if (selectedRunRef.current === runId) return;
@@ -67,6 +89,7 @@ const WorkTaskDetailView: React.FC<{ taskId: string | undefined }> = ({ taskId }
     setLiveText('');
     setActivity([]);
     setSelectedRunId(runId);
+    setNotifyRun(undefined);
   }, []);
 
   const loadTask = useCallback(
@@ -316,6 +339,15 @@ const WorkTaskDetailView: React.FC<{ taskId: string | undefined }> = ({ taskId }
   }
 
   const messages = projection?.messages ?? [];
+  const saveTranscript = () => {
+    const body = [task.title, task.summary || '', ...messages.map(message => (message.role === 'user' ? '## User' : '## Assistant') + '\n' + message.text)].join('\n\n');
+    const url = URL.createObjectURL(new Blob([body], { type: 'text/markdown;charset=utf-8' }));
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `work-${task.id}-${selectedRunId ?? 'task'}.md`;
+    anchor.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
 
   return (
     <div className='mx-auto w-full max-w-4xl px-4 py-10'>
@@ -323,14 +355,17 @@ const WorkTaskDetailView: React.FC<{ taskId: string | undefined }> = ({ taskId }
         <Link to='/work' className='text-muted-foreground inline-flex items-center gap-1 text-sm hover:underline'>
           <ArrowLeft className='size-3.5 rtl:rotate-180' /> {t('work.backToList')}
         </Link>
-        <div className='mt-3 flex items-start justify-between gap-4'>
+        <div className='mt-3 flex flex-wrap items-start justify-between gap-4'>
           <div>
             <h1 className='text-2xl font-semibold tracking-tight'>{task.title}</h1>
             <p className='text-muted-foreground mt-1 text-sm'>
               {formatStudioDate(task.created_time)}
             </p>
           </div>
-          <div className='flex shrink-0 items-center gap-2'>
+          <div className='flex flex-wrap items-center gap-2'>
+            {selectedRun && isRunActive(selectedRun.status) && <Button variant='outline' size='sm' disabled={notifyRun === selectedRun.id} title={t('work.notifyHint')} onClick={() => void enableNotification()}><Bell /> {t(notifyRun === selectedRun.id ? 'work.notifyEnabledShort' : 'work.notify')}</Button>}
+            {selectedRun && isRunTerminal(selectedRun.status) && selectedRun.status !== 'needs_reconciliation' && <Button variant='outline' size='sm' onClick={() => navigate('/work', { state: { continueTaskId: task.id, continueModel: selectedRun.model } })}><Plus /> {t('work.continueTask')}</Button>}
+            {(task.summary || messages.length > 0) && <Button variant='outline' size='sm' onClick={saveTranscript}><Download /> {t('work.downloadResult')}</Button>}
             {selectedRun && isRunActive(selectedRun.status) && (
               <Button variant='outline' size='sm' onClick={cancel}>
                 <Ban /> {t('work.cancel')}
@@ -349,7 +384,7 @@ const WorkTaskDetailView: React.FC<{ taskId: string | undefined }> = ({ taskId }
               <CardTitle className='text-sm'>{t('work.summary')}</CardTitle>
             </CardHeader>
             <CardContent>
-              <p className='whitespace-pre-wrap text-sm'>{task.summary}</p>
+              <div className='chat-markdown break-words text-sm' dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(marked.parse(task.summary, { async: false }) as string) }} />
             </CardContent>
           </Card>
         )}
@@ -375,7 +410,7 @@ const WorkTaskDetailView: React.FC<{ taskId: string | undefined }> = ({ taskId }
 
       <Card>
         <CardHeader>
-          <div className='flex items-center justify-between'>
+          <div className='flex flex-wrap items-center justify-between gap-2'>
             <CardTitle className='text-base'>{t('work.progress')}</CardTitle>
             {status && (
               <div className='flex items-center gap-2'>
@@ -393,6 +428,12 @@ const WorkTaskDetailView: React.FC<{ taskId: string | undefined }> = ({ taskId }
           </div>
         </CardHeader>
         <CardContent className='space-y-4'>
+          {projection && <div className='space-y-1 rounded border p-3 text-xs text-muted-foreground'>
+            <p>{t('work.tokenProgress', { used: projection.prompt_tokens + projection.completion_tokens, limit: projection.run.model_token_budget || t('work.noLimit') })}</p>
+            <p>{t('work.quotaProgress', { used: projection.model_spend_known && typeof projection.model_spent_quota === 'number' ? renderQuota(projection.model_spent_quota, t, 6) : t('work.unknownSpend'), limit: projection.run.model_quota_budget ? renderQuota(projection.run.model_quota_budget, t, 6) : t('work.noLimit') })}</p>
+            <p>{t('work.budgetHint')}</p>
+          </div>}
+
           {messages.length === 0 && !liveText ? (
             <p className='text-muted-foreground text-sm'>
               {status === 'queued' ? t('work.queuedHint') : t('work.noProgress')}
@@ -407,7 +448,8 @@ const WorkTaskDetailView: React.FC<{ taskId: string | undefined }> = ({ taskId }
                     : 'max-w-[85%] rounded-lg bg-muted px-3 py-2 text-sm'
                 }
               >
-                <p className='whitespace-pre-wrap'>{message.text}</p>
+                {message.role === 'user' ? <p className='whitespace-pre-wrap break-words'>{message.text}</p> : <div className='chat-markdown break-words' dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(marked.parse(message.text, { async: false }) as string) }} />}
+
               </div>
             ))
           )}
@@ -437,7 +479,7 @@ const WorkTaskDetailView: React.FC<{ taskId: string | undefined }> = ({ taskId }
           value={input}
           onChange={(event) => setInput(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && (event.ctrlKey || event.metaKey || !matchMedia('(pointer: coarse)').matches)) {
               event.preventDefault();
               submitInput();
             }

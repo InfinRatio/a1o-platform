@@ -289,7 +289,33 @@
     "regenerate": "Regenerate reply",
     "branchTitle": "{{title}} · Retry",
     "branchDescription": "Generate a new reply to the last message in a separate conversation. Your original stays available. Standard usage charges apply.",
-    "branchConfirm": "Generate reply"
+    "branchConfirm": "Generate reply",
+    "removeAttachment": "Remove attachment",
+    "removeSkill": "Remove skill",
+    "dropFiles": "Drop files to attach",
+    "attachHint": "Drop or paste files; PDF and Office files are imported as text.",
+    "uploading": "Uploading…",
+    "copyMessage": "Copy message",
+    "copiedMessage": "Message copied",
+    "copyFailed": "Clipboard unavailable",
+    "editMessage": "Edit and branch",
+    "jumpLatest": "Back to latest",
+    "history": "Conversation history",
+    "searchHistory": "Search conversations and messages",
+    "activeHistory": "Active",
+    "archiveHistory": "Archived",
+    "projects": "Projects",
+    "allProjects": "All projects",
+    "noHistory": "No matching conversations",
+    "sessionActions": "Conversation actions",
+    "pin": "Pin",
+    "unpin": "Unpin",
+    "archive": "Archive",
+    "unarchive": "Restore from archive",
+    "setProject": "Set project",
+    "projectHint": "Use a shared project name to group conversations. Leave empty to remove it.",
+    "estimateInput": "Rough new text estimate: {{amount}}; maximum output estimate: {{output}}",
+    "estimateHint": "Byte-based estimate, excluding history, tools and additional calls. Actual settlement may differ."
   },
   "studio": {
     "privacy": {
@@ -348,7 +374,12 @@
       "audio": {
         "title": "Audio",
         "description": "Generate speech, transcribe audio, or translate it to English."
-      }
+      },
+      "ask": "What do you want to do today?",
+      "askPlaceholder": "Ask a question, draft something or describe a larger task…",
+      "startChat": "Start chat",
+      "startWork": "Run a background task",
+      "draftHint": "Your draft is carried over for you to review before sending."
     },
     "account": {
       "title": "Account",
@@ -490,7 +521,8 @@
       "knowledgeInvalidFile": "The file format is unsupported or the file could not be read.",
       "knowledgeCapacity": "This library has reached its capacity.",
       "chatBusy": "This conversation is still generating a reply. Wait for it to finish.",
-      "retryUnavailable": "This message could not be regenerated. Reopen the conversation and try again."
+      "retryUnavailable": "This message could not be regenerated. Reopen the conversation and try again.",
+      "documentExtract": "Could not extract readable document text. Scanned PDFs require OCR first."
     }
   },
   "work": {
@@ -543,7 +575,22 @@
       "inputAppended": "Input appended"
     },
     "safeRunError": "The run did not complete. Check the task status before retrying.",
-    "reconciliationHint": "This run needs review. Check usage and any saved results before trying again."
+    "reconciliationHint": "This run needs review. Check usage and any saved results before trying again.",
+    "continueTask": "Continue task",
+    "chooseReference": "Select existing file",
+    "tokenBudget": "Model token stop threshold",
+    "quotaBudget": "Model spend stop threshold (balance units in USD equivalent)",
+    "budgetHint": "0 means no task threshold. Checked before next model call; a single call may exceed it. Excludes media and search tools; not a hard cap.",
+    "notify": "Notify on finish",
+    "notifyEnabled": "Notification enabled while this page stays open.",
+    "notifyEnabledShort": "Watching",
+    "notifyHint": "Keep this page open for a notification when this run ends.",
+    "finishedNotice": "{{title}} — {{status}}",
+    "downloadResult": "Download transcript",
+    "tokenProgress": "Model tokens: {{used}} / {{limit}}",
+    "quotaProgress": "Model spend: {{used}} / {{limit}}",
+    "noLimit": "No task limit",
+    "unknownSpend": "Unavailable"
   },
   "agents": {
     "title": "Agent Plaza",

@@ -14,9 +14,21 @@ var ErrChatBranchUnavailable = errors.New("只能从当前会话的最后一条�
 // BranchChatSession copies the history through the latest user message. The
 // original messages, replies, runs, and attachment records remain intact.
 func BranchChatSession(ctx context.Context, session *ChatSession, messageID int, title string) (*ChatSession, int, error) {
+	return branchChatSession(ctx, session, messageID, title, nil)
+}
+
+// BranchChatSessionEdited forks at an owned user message (including earlier
+// turns), edits only the copy, and preserves the original conversation.
+func BranchChatSessionEdited(ctx context.Context, session *ChatSession, messageID int, title, content string) (*ChatSession, int, error) {
+	return branchChatSession(ctx, session, messageID, title, &content)
+}
+
+func branchChatSession(ctx context.Context, session *ChatSession, messageID int, title string, content *string) (*ChatSession, int, error) {
 	branch := *session
 	branch.Id = 0
 	branch.Title = title
+	branch.Pinned = false
+	branch.Archived = false
 	branch.CompactedThrough = 0
 	branch.CreatedTime = helper.GetTimestamp()
 	branch.UpdatedTime = branch.CreatedTime
@@ -33,7 +45,11 @@ func BranchChatSession(ctx context.Context, session *ChatSession, messageID int,
 		}
 
 		var latest ChatMessage
-		res := tx.Select("id").Where("session_id = ? AND role = ?", session.Id, ChatRoleUser).Order("id DESC").Take(&latest)
+		query := tx.Where("session_id = ? AND role = ?", session.Id, ChatRoleUser)
+		if content != nil {
+			query = query.Where("id = ?", messageID)
+		}
+		res := query.Select("id").Order("id DESC").Take(&latest)
 		if errors.Is(res.Error, gorm.ErrRecordNotFound) || (res.Error == nil && latest.Id != messageID) {
 			return ErrChatBranchUnavailable
 		}
@@ -50,6 +66,9 @@ func BranchChatSession(ctx context.Context, session *ChatSession, messageID int,
 					copy := original
 					copy.Id = 0
 					copy.SessionId = branch.Id
+					if original.Id == messageID && content != nil {
+						copy.Content = *content
+					}
 					if err := tx.Create(&copy).Error; err != nil {
 						return err
 					}

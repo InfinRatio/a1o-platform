@@ -3,7 +3,9 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import DOMPurify from 'dompurify';
 import { marked } from 'marked';
-import { Wrench } from 'lucide-react';
+import { ArrowDown, Copy, Pencil, Wrench } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { showError, showSuccess } from '@/helpers/utils';
 
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
@@ -37,6 +39,7 @@ export interface DisplayMessage {
   toolCalls?: DisplayToolCall[];
   toolResult?: DisplayToolResult;
   attachments?: DisplayAttachment[];
+  fileIds?: number[];
   compacted?: boolean;
   sources?: KnowledgeSource[];
 }
@@ -47,7 +50,7 @@ function renderMarkdown(text: string): string {
   return DOMPurify.sanitize(html);
 }
 
-const MessageBubble: React.FC<{ message: DisplayMessage }> = ({ message }) => {
+const MessageBubble: React.FC<{ message: DisplayMessage; onEdit?: (message: DisplayMessage) => void }> = ({ message, onEdit }) => {
   const { t } = useTranslation();
   if (message.role === 'tool') {
     const result = message.toolResult;
@@ -83,7 +86,7 @@ const MessageBubble: React.FC<{ message: DisplayMessage }> = ({ message }) => {
     >
       <div
         className={cn(
-          'max-w-[82%] rounded-2xl px-4 py-2.5 text-sm',
+          'min-w-0 max-w-[90%] sm:max-w-[82%] rounded-2xl px-3 sm:px-4 py-2.5 text-sm break-words',
           isUser ? 'bg-primary text-primary-foreground' : 'bg-muted'
         )}
       >
@@ -143,6 +146,16 @@ const MessageBubble: React.FC<{ message: DisplayMessage }> = ({ message }) => {
           <div className='mt-2 text-xs text-destructive'>{message.error}</div>
         )}
         {message.streaming && <span className='chat-cursor'>▍</span>}
+        {!message.streaming && (message.content || (isUser && onEdit)) && (
+          <div className='mt-2 flex flex-wrap gap-1'>
+            {message.content && <Button variant='ghost' size='icon-sm' className={isUser ? 'text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground' : ''} title={t('chat.copyMessage')} aria-label={t('chat.copyMessage')}
+              onClick={() => void (async () => {
+                try { await navigator.clipboard.writeText(message.content); showSuccess(t('chat.copiedMessage')); }
+                catch { showError(t('chat.copyFailed')); }
+              })()}><Copy /></Button>}
+            {isUser && message.id > 0 && onEdit && <Button onClick={() => onEdit(message)} variant='ghost' size='icon-sm' className='text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground' title={t('chat.editMessage')} aria-label={t('chat.editMessage')}><Pencil /></Button>}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -151,22 +164,40 @@ const MessageBubble: React.FC<{ message: DisplayMessage }> = ({ message }) => {
 const ChatMessageList: React.FC<{
   messages: DisplayMessage[];
   emptyHint: string;
-}> = ({ messages, emptyHint }) => {
-  const bottomRef = React.useRef<HTMLDivElement>(null);
-  React.useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+  onEdit?: (message: DisplayMessage) => void;
+}> = ({ messages, emptyHint, onEdit }) => {
+  const { t } = useTranslation();
+  const scroller = React.useRef<HTMLDivElement>(null);
+  const follows = React.useRef(true);
+  const [following, setFollowing] = React.useState(true);
+  React.useLayoutEffect(() => {
+    const node = scroller.current;
+    if (node && follows.current) node.scrollTop = node.scrollHeight;
   }, [messages]);
+  const jump = () => {
+    follows.current = true;
+    setFollowing(true);
+    if (scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
+  };
   return (
-    <div className='flex-1 overflow-y-auto px-4 py-3'>
-      {messages.length === 0 && (
-        <div className='text-muted-foreground mt-20 text-center text-sm'>{emptyHint}</div>
-      )}
-      {messages.map((message, index) => (
-        <MessageBubble key={message.id || `m-${index}`} message={message} />
-      ))}
-      <div ref={bottomRef} />
+    <div className='relative min-h-0 flex-1'>
+      <div ref={scroller} className='h-full overflow-y-auto overscroll-contain px-3 py-3'
+        onScroll={() => {
+          const node = scroller.current;
+          if (!node) return;
+          const atBottom = node.scrollHeight - node.clientHeight - node.scrollTop < 72;
+          follows.current = atBottom;
+          setFollowing(atBottom);
+        }}>
+        {messages.length === 0 && (
+          <div className='text-muted-foreground mt-12 text-center text-sm'>{emptyHint}</div>
+        )}
+        {messages.map((message, index) => (
+          <MessageBubble key={message.id || `m-${index}`} message={message} onEdit={onEdit} />
+        ))}
+      </div>
+      {!following && <Button className='absolute bottom-3 start-1/2 -translate-x-1/2 shadow-md' variant='outline' size='sm' onClick={jump}><ArrowDown /> {t('chat.jumpLatest')}</Button>}
     </div>
   );
 };
-
 export default ChatMessageList;

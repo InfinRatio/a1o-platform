@@ -54,3 +54,24 @@ func TestChatUploadHandlesOversizedAndUnreadableFiles(t *testing.T) {
 	require.Contains(t, response.Body.String(), "upload_read_failed")
 	require.NotContains(t, response.Body.String(), "multipart")
 }
+
+// Document attachments must never silently pass a binary ZIP/PDF as chat text.
+func TestChatUploadRejectsUnreadableDocument(t *testing.T) {
+	engine := gin.New()
+	engine.POST("/files", UploadChatFile)
+	for _, name := range []string{"fake.pdf", "fake.docx", "fake.xlsx", "fake.pptx"} {
+		var body bytes.Buffer
+		upload := multipart.NewWriter(&body)
+		file, err := upload.CreateFormFile("file", name)
+		require.NoError(t, err)
+		_, err = file.Write([]byte("not a supported document"))
+		require.NoError(t, err)
+		require.NoError(t, upload.Close())
+		req := httptest.NewRequest(http.MethodPost, "/files", &body)
+		req.Header.Set("Content-Type", upload.FormDataContentType())
+		res := httptest.NewRecorder()
+		engine.ServeHTTP(res, req)
+		require.Equal(t, http.StatusOK, res.Code)
+		require.Contains(t, res.Body.String(), "document_extract_failed")
+	}
+}

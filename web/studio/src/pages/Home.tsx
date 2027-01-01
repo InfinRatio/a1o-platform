@@ -7,6 +7,7 @@ import { ModelAccess } from '@/components/ModelAccess';
 import { useUser } from '@/context/User';
 import { studioRequest } from '@/helpers/studioRequest';
 import { ListError, ListLoading } from '@/components/StudioList';
+import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -23,6 +24,11 @@ const Home: React.FC = () => {
   const navigate = useNavigate();
 
   const { user } = useUser();
+  const [draft, setDraft] = React.useState('');
+  const openDraft = (mode: 'chat' | 'work') => {
+    if (!draft.trim()) return;
+    navigate('/' + mode, { state: { studioDraft: draft.trim() } });
+  };
   const [attempt, retry] = React.useReducer((n: number) => n + 1, 0);
   const [catalog, setCatalog] = React.useState<{ usable: boolean }[] | null>();
   React.useEffect(() => {
@@ -48,11 +54,22 @@ const Home: React.FC = () => {
 
   return (
     <div className='mx-auto w-full max-w-6xl px-4 py-12'>
-      <div className='mb-6 rounded-xl border bg-gradient-to-r from-cyan-50 to-transparent p-7 dark:from-cyan-950'>
+      <div className='mb-6 rounded-xl border bg-gradient-to-r from-cyan-50 to-transparent p-5 sm:p-8 dark:from-cyan-950'>
         <h1 className='text-3xl font-semibold tracking-tight'>{getSystemName()}</h1>
         <p className='text-muted-foreground mt-2 max-w-xl text-sm'>
           {t('studio.home.tagline')}
         </p>
+        {user ? (
+          <form className='mt-6 grid max-w-3xl gap-3' onSubmit={(event) => { event.preventDefault(); openDraft('chat'); }}>
+            <label htmlFor='home-draft' className='text-lg font-medium'>{t('studio.home.ask')}</label>
+            <Textarea id='home-draft' value={draft} onChange={(event) => setDraft(event.target.value)} rows={4} placeholder={t('studio.home.askPlaceholder')} maxLength={32768} />
+            <div className='flex flex-wrap gap-2'>
+              <Button type='submit' disabled={!draft.trim()}><MessageCircle /> {t('studio.home.startChat')}</Button>
+              <Button type='button' variant='outline' disabled={!draft.trim()} onClick={() => openDraft('work')}><Wrench /> {t('studio.home.startWork')}</Button>
+            </div>
+            <p className='text-muted-foreground text-xs'>{t('studio.home.draftHint')}</p>
+          </form>
+        ) : <Button className='mt-5' onClick={() => navigate('/login')}>{t('auth.login.button')} <ArrowRight /></Button>}
       </div>
       <div className='mb-5'>
         {user && (catalog === undefined ? <ListLoading /> : catalog === null ? <ListError retry={retry} /> :
@@ -62,8 +79,7 @@ const Home: React.FC = () => {
         {entries.map(({ key, icon: Icon, onClick }) => (
           <Card
             key={key}
-            className='cursor-pointer transition-colors hover:border-foreground/30'
-            onClick={onClick}
+            className='transition-colors hover:border-foreground/30'
           >
             <CardHeader>
               <CardTitle className='flex items-center gap-2'>
@@ -73,7 +89,7 @@ const Home: React.FC = () => {
               <CardDescription>{t(`studio.home.${key}.description`)}</CardDescription>
             </CardHeader>
             <CardContent className='mt-auto'>
-              <Button size='sm' variant='outline'>
+              <Button size='sm' variant='outline' onClick={onClick}>
                 {t(`studio.home.${key}.cta`, { defaultValue: t('studio.home.enter') })}{' '}
                 <ArrowRight className='rtl:rotate-180' />
               </Button>

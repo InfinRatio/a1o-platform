@@ -6,6 +6,7 @@ const errorKeys: Record<string, string> = {
   file_required: 'studio.errors.fileRequired',
   upload_read_failed: 'studio.errors.uploadRead',
   upload_save_failed: 'studio.errors.uploadSave',
+  document_extract_failed: 'studio.errors.documentExtract',
   file_too_large: 'studio.errors.fileLimit',
   text_file_too_large: 'studio.errors.textFileLimit',
   knowledge_file_too_large: 'studio.errors.knowledgeFileLimit',

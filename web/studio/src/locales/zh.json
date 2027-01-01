@@ -289,7 +289,33 @@
     "regenerate": "重新生成回复",
     "branchTitle": "{{title}} · 重试",
     "branchDescription": "从最后一条消息另开会话生成回复，原会话保留。新请求按正常用量计费。",
-    "branchConfirm": "生成新回复"
+    "branchConfirm": "生成新回复",
+    "removeAttachment": "移除附件",
+    "removeSkill": "移除技能",
+    "dropFiles": "松开即可添加附件",
+    "attachHint": "支持拖拽、粘贴及多文件；PDF / Office 文档转换为文本后导入。",
+    "uploading": "上传中…",
+    "copyMessage": "复制消息",
+    "copiedMessage": "已复制消息",
+    "copyFailed": "剪贴板不可用",
+    "editMessage": "编辑并创建分支",
+    "jumpLatest": "跳转最新消息",
+    "history": "会话历史",
+    "searchHistory": "搜索会话及消息内容",
+    "activeHistory": "当前",
+    "archiveHistory": "已归档",
+    "projects": "项目",
+    "allProjects": "所有项目",
+    "noHistory": "没有匹配的会话",
+    "sessionActions": "会话操作",
+    "pin": "置顶",
+    "unpin": "取消置顶",
+    "archive": "归档",
+    "unarchive": "取消归档",
+    "setProject": "设置项目",
+    "projectHint": "相同项目名称的会话可一起筛选。留空可取消项目。",
+    "estimateInput": "本次新增文本粗估：{{amount}}；输出上限粗估：{{output}}",
+    "estimateHint": "按字节粗估，不含历史、工具及额外调用；以实际结算为准。"
   },
   "studio": {
     "privacy": {
@@ -348,7 +374,12 @@
       "audio": {
         "title": "音频",
         "description": "合成语音、转写音频或翻译为英文。"
-      }
+      },
+      "ask": "今天想做什么？",
+      "askPlaceholder": "问个问题、写一段文字，或者描述一项更大的任务…",
+      "startChat": "开始对话",
+      "startWork": "后台执行任务",
+      "draftHint": "草稿会带入相应页面，确认后再发送。"
     },
     "account": {
       "title": "账户",
@@ -490,7 +521,8 @@
       "knowledgeInvalidFile": "文件格式不受支持，或文件无法读取。",
       "knowledgeCapacity": "资料库已达容量上限。",
       "chatBusy": "此会话还在生成回复，请等待结束。",
-      "retryUnavailable": "无法重新生成此消息，请重新打开会话后再试。"
+      "retryUnavailable": "无法重新生成此消息，请重新打开会话后再试。",
+      "documentExtract": "无法提取可读文档文字；扫描 PDF 需先进行 OCR。"
     }
   },
   "work": {
@@ -543,7 +575,22 @@
       "inputAppended": "收到追加输入"
     },
     "safeRunError": "运行未完成，请查看任务状态后重试。",
-    "reconciliationHint": "本次运行状态待确认，请先核对用量和已有结果。"
+    "reconciliationHint": "本次运行状态待确认，请先核对用量和已有结果。",
+    "continueTask": "继续任务",
+    "chooseReference": "选择现有文件",
+    "tokenBudget": "模型调用 Token 停止阈值",
+    "quotaBudget": "模型调用费用停止阈值（余额单位折合 USD）",
+    "budgetHint": "0 表示不设本任务阈值；在下一次模型调用前检查，单次调用可能超过。不含媒体工具/搜索，不是硬限额。",
+    "notify": "完成时提醒",
+    "notifyEnabled": "本页面保持打开时会发送完成提醒。",
+    "notifyEnabledShort": "等待提醒",
+    "notifyHint": "请保持本页面打开，以接收本次运行结束的提醒。",
+    "finishedNotice": "{{title}} · {{status}}",
+    "downloadResult": "下载任务记录",
+    "tokenProgress": "模型 Token：{{used}} / {{limit}}",
+    "quotaProgress": "模型费用：{{used}} / {{limit}}",
+    "noLimit": "未设置任务阈值",
+    "unknownSpend": "暂不可用"
   },
   "agents": {
     "title": "智能体广场",

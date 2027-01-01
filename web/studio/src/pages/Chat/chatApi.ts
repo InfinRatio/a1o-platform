@@ -9,6 +9,9 @@ import type { KnowledgeSource } from '@/pages/Workspace/knowledgeApi';
 export interface ChatSession {
   id: number;
   title: string;
+  pinned?: boolean;
+  archived?: boolean;
+  project?: string;
   model: string;
   system_prompt: string;
   temperature: number | null;
@@ -99,7 +102,7 @@ export interface ChatEvent {
 
 export const chatApi = {
   bootstrap: () => request<ChatBootstrap>('/api/chat/bootstrap'),
-  listSessions: () => request<ChatSession[]>('/api/chat/sessions'),
+  listSessions: (query = '', signal?: AbortSignal) => request<ChatSession[]>('/api/chat/sessions' + (query ? '?' + new URLSearchParams({ q: query }) : ''), { signal }, false),
   getSession: (id: number) =>
     request<ChatSession>(`/api/chat/sessions/${id}`, undefined, false),
   createSession: (session: Partial<ChatSession>) =>
@@ -114,13 +117,19 @@ export const chatApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(session),
     }),
+  organizeSession: (id: number, organization: Pick<Partial<ChatSession>, 'pinned' | 'archived' | 'project'>) =>
+    request<ChatSession>(`/api/chat/sessions/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ organization }),
+    }),
   deleteSession: (id: number) =>
     request<void>(`/api/chat/sessions/${id}`, { method: 'DELETE' }),
-  branch: (id: number, messageId: number, title: string) =>
+  branch: (id: number, messageId: number, title: string, content?: string) =>
     request<{ session: ChatSession; message_id: number }>(`/api/chat/sessions/${id}/branches`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message_id: messageId, title }),
+      body: JSON.stringify({ message_id: messageId, title, content }),
     }, false),
   listMessages: (id: number) =>
     request<ChatMessage[]>(`/api/chat/sessions/${id}/messages`),
