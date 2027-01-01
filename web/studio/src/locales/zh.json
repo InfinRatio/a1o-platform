@@ -431,7 +431,18 @@
         "deleteTitle": "删除 API 密钥",
         "deleteDescription": "密钥「{{name}}」删除后立即失效，使用它的客户端将无法再调用。确定删除？",
         "createSuccess": "密钥已创建",
-        "updateSuccess": "密钥已更新"
+        "updateSuccess": "密钥已更新",
+        "descriptionSafe": "创建后请立即复制密钥。保存的密钥仅显示掩码，丢失后可轮换获得新密钥。",
+        "invalidLimits": "请输入有效的额度、有效期和限流值。",
+        "copyFailed": "复制失败，请选择并手动复制密钥。",
+        "rotate": "轮换",
+        "rpm": "每分钟请求数",
+        "rpmHint": "0 表示继承站点限制，站点可以实施更严格的限制。",
+        "subnet": "允许的 IP 网段",
+        "subnetHint": "留空表示不限制 IP。",
+        "issuedTitle": "保存 API 密钥",
+        "issuedHint": "这是唯一一次显示完整密钥的机会。丢失后请轮换。",
+        "rotateHint": "轮换 {{name}} 将立即吊销原密钥。请更新所有使用它的客户端。"
       },
       "usage": {
         "title": "我的用量",
@@ -450,7 +461,19 @@
         "tokens": "输入 / 输出 tokens",
         "spend": "消费",
         "prevPage": "上一页",
-        "nextPage": "下一页"
+        "nextPage": "下一页",
+        "invalidRange": "结束日期不得早于开始日期。",
+        "exportLimit": "导出超过 10,000 条，请缩小日期或模型筛选范围。",
+        "exportFailed": "导出失败。",
+        "exportCSV": "导出筛选后的 CSV",
+        "logNote": "仅统计已记录的消耗。上游未返回用量时，费用可能按估算值结算。如果禁用了日志或清除了日志，统计值可能与账户余额不一致。",
+        "filterModel": "模型（精确匹配）",
+        "filterKey": "密钥名称（精确匹配）",
+        "fromDate": "开始日期",
+        "toDate": "结束日期",
+        "applyFilters": "应用筛选",
+        "resetFilters": "重置筛选",
+        "cacheTokens": "缓存读取 / 写入：{{read}} / {{write}}"
       },
       "redeem": {
         "title": "兑换码",

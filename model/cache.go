@@ -2,7 +2,7 @@ package model
 
 import (
 	"context"
-	"encoding/json"
+	"crypto/subtle"
 	"errors"
 	"fmt"
 	"github.com/InfinRatio/a1o-platform/common"
@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
+	"gorm.io/gorm"
+	dbLogger "gorm.io/gorm/logger"
 )
 
 var (
@@ -25,33 +27,26 @@ var (
 	GroupModelsCacheSeconds   = config.SyncFrequency
 )
 
+// Credential authorization is always read from the database, not the
+// expiring Redis token cache. A rotation/deletion is effective immediately
+// on every node, and new plaintext keys never appear in Redis cache keys.
 func CacheGetTokenByKey(key string) (*Token, error) {
-	keyCol := "`key`"
-	if common.UsingPostgreSQL {
-		keyCol = `"key"`
-	}
 	var token Token
-	if !common.RedisEnabled {
-		err := DB.Where(keyCol+" = ?", key).First(&token).Error
-		return &token, err
+	db := DB.Session(&gorm.Session{Logger: dbLogger.Default.LogMode(dbLogger.Silent)})
+	digest := HashTokenKey(key)
+	err := db.Where(&Token{Key: digest}).First(&token).Error
+	expected := digest
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		// Backward compatibility: existing plaintext credentials remain valid
+		// until the owner explicitly rotates them.
+		err = db.Where(&Token{Key: key}).First(&token).Error
+		expected = key
 	}
-	tokenObjectString, err := common.RedisGet(fmt.Sprintf("token:%s", key))
-	if err != nil {
-		err := DB.Where(keyCol+" = ?", key).First(&token).Error
-		if err != nil {
-			return nil, err
-		}
-		jsonBytes, err := json.Marshal(token)
-		if err != nil {
-			return nil, err
-		}
-		err = common.RedisSet(fmt.Sprintf("token:%s", key), string(jsonBytes), time.Duration(TokenCacheSeconds)*time.Second)
-		if err != nil {
-			logger.SysError("Redis set token error: " + err.Error())
-		}
-		return &token, nil
+	// Some databases use case-insensitive collations by default: a
+	// credential must still match exactly, not according to SQL collation.
+	if err == nil && subtle.ConstantTimeCompare([]byte(token.Key), []byte(expected)) != 1 {
+		err = gorm.ErrRecordNotFound
 	}
-	err = json.Unmarshal([]byte(tokenObjectString), &token)
 	return &token, err
 }
 

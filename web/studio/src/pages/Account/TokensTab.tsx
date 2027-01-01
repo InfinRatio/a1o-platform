@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, Copy, KeyRound, Loader2, Plus } from 'lucide-react';
+import { Check, Copy, KeyRound, Loader2, Plus, RefreshCw } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -40,16 +40,24 @@ interface TokenFormState {
   unlimited: boolean;
   quotaUsd: string;
   models: string;
+  subnet: string;
+  rpm: string;
+  originalQuotaInput?: string;
+  originalExpiry?: number;
+  originalDays?: number;
+  originalUnlimited?: boolean;
 }
 
 const emptyForm = (): TokenFormState => ({
   id: 0,
   name: '',
-  neverExpires: true,
+  neverExpires: false,
   expiresInDays: 30,
-  unlimited: true,
+  unlimited: false,
   quotaUsd: '5',
   models: '',
+  subnet: '',
+  rpm: '0',
 });
 
 const statusVariant = (status: number): 'default' | 'secondary' | 'destructive' | 'outline' => {
@@ -72,8 +80,8 @@ const formatDate = (ts: number, t: (key: string) => string) => {
 };
 
 // API keys tab: the token CRUD the /v1 gateway authenticates against. The
-// endpoints are owner-scoped server-side; the key itself only leaves the
-// server once at creation, so copies happen from the listed row value.
+// endpoints are owner-scoped server-side; a new credential is returned once
+// at issuance/rotation and never retrieved from list or metadata endpoints.
 const TokensTab: React.FC = () => {
   const { t } = useTranslation();
   const [tokens, setTokens] = useState<TokenView[]>([]);
@@ -83,15 +91,23 @@ const TokensTab: React.FC = () => {
   const [form, setForm] = useState<TokenFormState>(emptyForm());
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<TokenView | null>(null);
-  const [copiedId, setCopiedId] = useState(0);
+  const [rotationTarget, setRotationTarget] = useState<TokenView | null>(null);
+  const [issuedKey, setIssuedKey] = useState('');
+  const [copied, setCopied] = useState(false);
+  const [page, setPage] = useState(0);
+  const [loadError, setLoadError] = useState(false);
 
   const reload = useCallback(async () => {
+    setLoadError(false);
+    setLoading(true);
     try {
-      setTokens(await accountApi.listTokens());
+      setTokens(await accountApi.listTokens(page));
+    } catch {
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [page]);
 
   useEffect(() => {
     void reload();
@@ -113,8 +129,14 @@ const TokensTab: React.FC = () => {
         Math.ceil((token.expired_time - Date.now() / 1000) / DAY_SECONDS) || 1
       ),
       unlimited: token.unlimited_quota,
-      quotaUsd: (token.remain_quota / getQuotaPerUnitRaw()).toFixed(2),
+      quotaUsd: String(token.remain_quota / getQuotaPerUnitRaw()),
       models: token.models ?? '',
+      subnet: token.subnet ?? '',
+      rpm: String(token.rate_limit_rpm ?? 0),
+      originalQuotaInput: String(token.remain_quota / getQuotaPerUnitRaw()),
+      originalUnlimited: token.unlimited_quota,
+      originalExpiry: token.expired_time,
+      originalDays: Math.max(1, Math.ceil((token.expired_time - Date.now() / 1000) / DAY_SECONDS) || 1),
     });
     setEditing(true);
     setDialogOpen(true);
@@ -125,14 +147,26 @@ const TokensTab: React.FC = () => {
       showError(t('studio.account.tokens.nameRequired'));
       return;
     }
+    const quota = Math.round(Number(form.quotaUsd) * getQuotaPerUnitRaw());
+    const rpm = Number(form.rpm);
+    if ((!form.unlimited && (!form.quotaUsd.trim() || !Number.isSafeInteger(quota) || quota < 0))
+        || !form.rpm.trim() || !Number.isInteger(rpm) || rpm < 0 || rpm > 100000
+        || (!form.neverExpires && (!Number.isInteger(form.expiresInDays) || form.expiresInDays < 1))) {
+      showError(t('studio.account.tokens.invalidLimits', {defaultValue: 'Please enter valid quota, expiry and rate limits.'}));
+      return;
+    }
+    const quotaUnchanged = editing && form.originalUnlimited === form.unlimited && form.originalQuotaInput === form.quotaUsd;
+    const expiryUnchanged = editing && (form.originalExpiry === NEVER_EXPIRE) === form.neverExpires && form.originalDays === form.expiresInDays;
     const payload: TokenPayload = {
       name: form.name.trim(),
-      expired_time: form.neverExpires
+      expired_time: expiryUnchanged ? form.originalExpiry! : form.neverExpires
         ? NEVER_EXPIRE
         : Math.floor(Date.now() / 1000) + form.expiresInDays * DAY_SECONDS,
-      remain_quota: form.unlimited ? 0 : Math.round(parseFloat(form.quotaUsd || '0') * getQuotaPerUnitRaw()),
+      ...(quotaUnchanged ? {} : {remain_quota: form.unlimited ? 0 : quota}),
       unlimited_quota: form.unlimited,
       models: form.models.trim() ? form.models.trim() : null,
+      subnet: form.subnet.trim(),
+      rate_limit_rpm: rpm,
     };
     setSaving(true);
     try {
@@ -140,7 +174,9 @@ const TokensTab: React.FC = () => {
         await accountApi.updateToken({ ...payload, id: form.id });
         showSuccess(t('studio.account.tokens.updateSuccess'));
       } else {
-        await accountApi.createToken(payload);
+        const created = await accountApi.createToken(payload);
+        if (created.key) { setIssuedKey(displayKey(created.key)); setCopied(false); }
+        setPage(0);
         showSuccess(t('studio.account.tokens.createSuccess'));
       }
       setDialogOpen(false);
@@ -154,21 +190,33 @@ const TokensTab: React.FC = () => {
 
   const toggleStatus = async (token: TokenView) => {
     const next = token.status === TOKEN_STATUS_ENABLED ? TOKEN_STATUS_DISABLED : TOKEN_STATUS_ENABLED;
-    await accountApi.setTokenStatus({ id: token.id, status: next });
-    await reload();
+    try { await accountApi.setTokenStatus({ id: token.id, status: next }); await reload(); } catch { /* reported by client */ }
   };
 
   const confirmDelete = async () => {
     if (!deleteTarget) return;
-    await accountApi.deleteToken(deleteTarget.id);
-    setDeleteTarget(null);
-    await reload();
+    try { await accountApi.deleteToken(deleteTarget.id); setDeleteTarget(null); await reload(); } catch { /* reported by client */ }
   };
 
-  const copyKey = async (token: TokenView) => {
-    await navigator.clipboard.writeText(displayKey(token.key));
-    setCopiedId(token.id);
-    window.setTimeout(() => setCopiedId((prev) => (prev === token.id ? 0 : prev)), 1500);
+  const copyKey = async () => {
+    try {
+      await navigator.clipboard.writeText(issuedKey);
+      setCopied(true);
+    } catch {
+      showError(t('studio.account.tokens.copyFailed',{ defaultValue: 'Copy failed. Select and copy the key manually.' }));
+    }
+  };
+
+  const confirmRotation = async () => {
+    if (!rotationTarget) return;
+    setSaving(true);
+    try {
+      const result = await accountApi.rotateToken(rotationTarget.id);
+      if (result.key) { setIssuedKey(displayKey(result.key)); setCopied(false); }
+      setRotationTarget(null);
+      await reload();
+    } catch { /* reported by client */ }
+    finally { setSaving(false); }
   };
 
   return (
@@ -184,13 +232,15 @@ const TokensTab: React.FC = () => {
             {t('studio.account.tokens.create')}
           </Button>
         </CardTitle>
-        <CardDescription>{t('studio.account.tokens.description')}</CardDescription>
+        <CardDescription>{t('studio.account.tokens.descriptionSafe',{defaultValue:'Create a key and copy it immediately. Stored keys are masked; rotate to obtain a new one.'})}</CardDescription>
       </CardHeader>
       <CardContent>
         {loading ? (
           <div className='text-muted-foreground flex items-center justify-center py-10'>
             <Loader2 className='size-4 animate-spin' />
           </div>
+        ) : loadError ? (
+          <Button variant="outline" onClick={() => void reload()}>{t("studio.list.retry")}</Button>
         ) : tokens.length === 0 ? (
           <p className='text-muted-foreground py-10 text-center text-sm'>
             {t('studio.account.tokens.empty')}
@@ -213,19 +263,7 @@ const TokensTab: React.FC = () => {
                   <tr key={token.id} className='border-b last:border-0'>
                     <td className='py-2 pe-3 font-medium'>{token.name}</td>
                     <td className='py-2 pe-3'>
-                      <button
-                        type='button'
-                        onClick={() => void copyKey(token)}
-                        className='hover:bg-accent inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono text-xs'
-                        title={t('studio.account.tokens.copy')}
-                      >
-                        {displayKey(token.key).slice(0, 12)}…
-                        {copiedId === token.id ? (
-                          <Check className='text-muted-foreground size-3' />
-                        ) : (
-                          <Copy className='text-muted-foreground size-3' />
-                        )}
-                      </button>
+                      <span className='font-mono text-xs'>{token.key_prefix ? displayKey(token.key_prefix) + '…' : '••••••••'}</span>
                     </td>
                     <td className='py-2 pe-3'>
                       <Badge variant={statusVariant(token.status)}>
@@ -255,6 +293,9 @@ const TokensTab: React.FC = () => {
                             ? t('studio.account.tokens.disable')
                             : t('studio.account.tokens.enable')}
                         </Button>
+                        <Button variant='ghost' size='sm' onClick={() => setRotationTarget(token)}>
+                          <RefreshCw className="size-3" />{t('studio.account.tokens.rotate',{defaultValue:'Rotate'})}
+                        </Button>
                         <Button variant='ghost' size='sm' onClick={() => openEdit(token)}>
                           {t('studio.account.tokens.edit')}
                         </Button>
@@ -274,10 +315,17 @@ const TokensTab: React.FC = () => {
             </table>
           </div>
         )}
+        {!loading && !loadError && (page > 0 || tokens.length >= 10) && (
+          <div className='mt-3 flex items-center justify-end gap-2'>
+            <Button size='sm' variant='outline' disabled={page === 0} onClick={() => setPage(page-1)}>{t('studio.account.usage.prevPage')}</Button>
+            <span className='text-sm'>{page+1}</span>
+            <Button size='sm' variant='outline' disabled={tokens.length < 10} onClick={() => setPage(page+1)}>{t('studio.account.usage.nextPage')}</Button>
+          </div>
+        )}
       </CardContent>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
               {editing ? t('studio.account.tokens.editTitle') : t('studio.account.tokens.createTitle')}
@@ -290,7 +338,7 @@ const TokensTab: React.FC = () => {
               <Input
                 id='token-name'
                 value={form.name}
-                maxLength={50}
+                maxLength={30}
                 placeholder={t('studio.account.tokens.namePlaceholder')}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
               />
@@ -349,6 +397,16 @@ const TokensTab: React.FC = () => {
               />
               <p className='text-muted-foreground text-xs'>{t('studio.account.tokens.modelsHint')}</p>
             </div>
+            <div className='space-y-1.5'>
+              <Label htmlFor='token-rpm'>{t('studio.account.tokens.rpm',{defaultValue:'Requests per minute'})}</Label>
+              <Input id='token-rpm' type='number' min='0' max='100000' value={form.rpm} onChange={(e) => setForm({...form,rpm:e.target.value})} />
+              <p className='text-muted-foreground text-xs'>{t('studio.account.tokens.rpmHint',{defaultValue:'0 inherits the site limit. The site may enforce a lower limit.'})}</p>
+            </div>
+            <div className='space-y-1.5'>
+              <Label htmlFor='token-subnet'>{t('studio.account.tokens.subnet',{defaultValue:'Allowed IP subnets'})}</Label>
+              <Input id='token-subnet' value={form.subnet} placeholder='192.0.2.0/24' onChange={(e) => setForm({...form,subnet:e.target.value})} />
+              <p className='text-muted-foreground text-xs'>{t('studio.account.tokens.subnetHint',{defaultValue:'Leave empty for no IP restriction.'})}</p>
+            </div>
           </div>
           <DialogFooter>
             <Button variant='outline' onClick={() => setDialogOpen(false)}>
@@ -362,6 +420,31 @@ const TokensTab: React.FC = () => {
         </DialogContent>
       </Dialog>
 
+      <Dialog open={!!issuedKey} onOpenChange={(open) => { if (!open) {setIssuedKey('');setCopied(false);} }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t('studio.account.tokens.issuedTitle',{defaultValue:'Save your API key'})}</DialogTitle>
+            <DialogDescription>{t('studio.account.tokens.issuedHint',{defaultValue:'This is the only time this key is available. If it is lost, rotate it.'})}</DialogDescription>
+          </DialogHeader>
+          <Input aria-label='API key' readOnly value={issuedKey} onFocus={(event) => event.target.select()} className='font-mono' />
+          <DialogFooter>
+            <Button variant='outline' onClick={() => void copyKey()}>{copied ? <Check /> : <Copy />}{t('studio.account.tokens.copy')}</Button>
+            <Button onClick={() => {setIssuedKey('');setCopied(false);}}>{t('studio.account.cancel')}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={rotationTarget !== null} onOpenChange={(open) => {if (!open && !saving) setRotationTarget(null);}}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t('studio.account.tokens.rotate',{defaultValue:'Rotate'})}</DialogTitle>
+            <DialogDescription>{t('studio.account.tokens.rotateHint',{name:rotationTarget?.name,defaultValue:'Rotating {{name}} revokes the existing credential immediately. Update the clients that use it.'})}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant='outline' disabled={saving} onClick={() => setRotationTarget(null)}>{t('studio.account.cancel')}</Button>
+            <Button variant='destructive' disabled={saving} onClick={() => void confirmRotation()}>{t('studio.account.tokens.rotate',{defaultValue:'Rotate'})}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <Dialog open={deleteTarget !== null} onOpenChange={(open) => !open && setDeleteTarget(null)}>
         <DialogContent>
           <DialogHeader>

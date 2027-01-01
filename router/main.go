@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/InfinRatio/a1o-platform/common/config"
 	"github.com/InfinRatio/a1o-platform/common/logger"
+	"github.com/InfinRatio/a1o-platform/controller"
 	"github.com/gin-gonic/gin"
 	"net/http"
 	"os"
@@ -12,6 +13,7 @@ import (
 )
 
 func SetRouter(router *gin.Engine, buildFS embed.FS) {
+	router.GET("/healthz", controller.Readiness)
 	SetApiRouter(router)
 	SetDashboardRouter(router)
 	SetRelayRouter(router)

@@ -1,0 +1,15 @@
+# Single-node deployment: no external database or Redis. Uses the same
+# application data mount as docker-compose.external.yml, so existing SQLite
+# deployments can upgrade without moving data. Do not mix with other files.
+services:
+  a1o-platform:
+    extends:
+      file: docker-compose.external.yml
+      service: a1o-platform
+    environment:
+      SQL_DSN: ""
+      LOG_SQL_DSN: ""
+      REDIS_CONN_STRING: ""
+      SYNC_FREQUENCY: ""
+      SQLITE_PATH: ${SQLITE_PATH:-/data/a1o-platform.db}
+      SESSION_SECRET: ${SESSION_SECRET:?Set persistent SESSION_SECRET before starting SQLite deployment}

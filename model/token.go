@@ -1,10 +1,14 @@
 package model
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
 	"errors"
 	"fmt"
+	"strings"
 
 	"gorm.io/gorm"
+	dbLogger "gorm.io/gorm/logger"
 
 	"github.com/InfinRatio/a1o-platform/common"
 	"github.com/InfinRatio/a1o-platform/common/config"
@@ -23,7 +27,9 @@ const (
 type Token struct {
 	Id             int     `json:"id"`
 	UserId         int     `json:"user_id"`
-	Key            string  `json:"key" gorm:"type:char(48);uniqueIndex"`
+	Key            string  `json:"key,omitempty" gorm:"type:char(48);uniqueIndex"`
+	KeyPrefix      string  `json:"key_prefix,omitempty" gorm:"type:varchar(12)"`
+	RateLimitRPM   int     `json:"rate_limit_rpm" gorm:"default:0"`
 	Status         int     `json:"status" gorm:"default:1"`
 	Name           string  `json:"name" gorm:"index" `
 	CreatedTime    int64   `json:"created_time" gorm:"bigint"`
@@ -39,7 +45,7 @@ type Token struct {
 func GetAllUserTokens(userId int, startIdx int, num int, order string) ([]*Token, error) {
 	var tokens []*Token
 	var err error
-	query := DB.Where("user_id = ?", userId)
+	query := DB.Where("user_id = ? AND name <> ?", userId, ChatTokenName)
 
 	switch order {
 	case "remain_quota":
@@ -55,22 +61,31 @@ func GetAllUserTokens(userId int, startIdx int, num int, order string) ([]*Token
 }
 
 func SearchUserTokens(userId int, keyword string) (tokens []*Token, err error) {
-	err = DB.Where("user_id = ?", userId).Where("name LIKE ?", keyword+"%").Find(&tokens).Error
+	err = DB.Where("user_id = ? AND name <> ?", userId, ChatTokenName).Where("name LIKE ?", keyword+"%").Find(&tokens).Error
 	return tokens, err
 }
 
 func ValidateUserToken(key string) (token *Token, err error) {
-	if key == "" {
+	if key == "" || strings.HasPrefix(key, hashedTokenPrefix) {
 		return nil, errors.New("未提供令牌")
 	}
 	token, err = CacheGetTokenByKey(key)
 	if err != nil {
-		logger.SysError("CacheGetTokenByKey failed: " + err.Error())
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			logger.SysError("token credential lookup failed")
+		}
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, errors.New("无效的令牌")
 		}
 		return nil, errors.New("令牌验证失败")
 	}
+	if token.Name == ChatTokenName {
+		return nil, errors.New("无效的令牌")
+	}
+	return validateTokenState(token)
+}
+
+func validateTokenState(token *Token) (*Token, error) {
 	if token.Status == TokenStatusExhausted {
 		return nil, fmt.Errorf("令牌 %s（#%d）额度已用尽", token.Name, token.Id)
 	} else if token.Status == TokenStatusExpired {
@@ -79,10 +94,9 @@ func ValidateUserToken(key string) (token *Token, err error) {
 	if token.Status != TokenStatusEnabled {
 		return nil, errors.New("该令牌状态不可用")
 	}
-	if token.ExpiredTime != -1 && token.ExpiredTime < helper.GetTimestamp() {
+	if token.ExpiredTime != -1 && token.ExpiredTime <= helper.GetTimestamp() {
 		if !common.RedisEnabled {
-			token.Status = TokenStatusExpired
-			err := token.SelectUpdate()
+			err := DB.Model(&Token{}).Where("id = ? AND status = ? AND expired_time <> ? AND expired_time <= ?", token.Id, TokenStatusEnabled, -1, helper.GetTimestamp()).Update("status", TokenStatusExpired).Error
 			if err != nil {
 				logger.SysError("failed to update token status" + err.Error())
 			}
@@ -92,8 +106,7 @@ func ValidateUserToken(key string) (token *Token, err error) {
 	if !token.UnlimitedQuota && token.RemainQuota <= 0 {
 		if !common.RedisEnabled {
 			// in this case, we can make sure the token is exhausted
-			token.Status = TokenStatusExhausted
-			err := token.SelectUpdate()
+			err := DB.Model(&Token{}).Where("id = ? AND status = ? AND unlimited_quota = ? AND remain_quota <= ?", token.Id, TokenStatusEnabled, false).Update("status", TokenStatusExhausted).Error
 			if err != nil {
 				logger.SysError("failed to update token status" + err.Error())
 			}
@@ -130,10 +143,16 @@ func (t *Token) Insert() error {
 }
 
 // Update Make sure your token's fields is completed, because this will update non-zero values
-func (t *Token) Update() error {
-	var err error
-	err = DB.Model(t).Select("name", "status", "expired_time", "remain_quota", "unlimited_quota", "models", "subnet").Updates(t).Error
-	return err
+func (t *Token) Update() error { return t.UpdateSettings(true) }
+
+// A metadata edit must not restore quota consumed between the initial UI
+// read and save. Only explicit quota changes write the remaining balance.
+func (t *Token) UpdateSettings(updateQuota bool) error {
+	fields := []string{"name", "expired_time", "unlimited_quota", "models", "subnet", "rate_limit_rpm"}
+	if updateQuota {
+		fields = append(fields, "remain_quota")
+	}
+	return DB.Model(t).Select(fields).Updates(t).Error
 }
 
 func (t *Token) SelectUpdate() error {
@@ -153,7 +172,7 @@ func DeleteTokenById(id int, userId int) (err error) {
 		return errors.New("id 或 userId 为空！")
 	}
 	token := Token{Id: id, UserId: userId}
-	err = DB.Where(token).First(&token).Error
+	err = DB.Where(token).Where("name <> ?", ChatTokenName).First(&token).Error
 	if err != nil {
 		return err
 	}
@@ -285,4 +304,65 @@ func PostConsumeTokenQuota(tokenId int, quota int64) (err error) {
 			"accessed_time": helper.GetTimestamp(),
 		}).Error
 	})
+}
+
+// New externally usable keys are never stored in recoverable plaintext. The
+// 47-character tagged digest fits the existing 48-character key column. Keep
+// legacy plaintext tokens readable for authentication until their owners rotate
+// them (avoids invalidating integrations or requiring a bulk data rewrite).
+const hashedTokenPrefix = "$v1$"
+
+func HashTokenKey(raw string) string {
+	sum := sha256.Sum256([]byte(raw))
+	return hashedTokenPrefix + base64.RawURLEncoding.EncodeToString(sum[:])
+}
+
+func TokenKeyPrefix(raw string) string {
+	if len(raw) > 8 {
+		return raw[:8]
+	}
+	return ""
+}
+
+// PublicToken deliberately strips all credentials from list, detail and edit
+// responses. A newly issued secret is returned exactly once by the controller.
+func (t Token) PublicToken() Token {
+	if t.Status == TokenStatusEnabled {
+		if t.ExpiredTime != -1 && t.ExpiredTime <= helper.GetTimestamp() {
+			t.Status = TokenStatusExpired
+		} else if !t.UnlimitedQuota && t.RemainQuota <= 0 {
+			t.Status = TokenStatusExhausted
+		}
+	}
+	if t.KeyPrefix == "" && !strings.HasPrefix(t.Key, hashedTokenPrefix) {
+		t.KeyPrefix = TokenKeyPrefix(t.Key)
+	}
+	t.Key = ""
+	return t
+}
+
+func (t *Token) RotateKey(raw string) error {
+	result := DB.Session(&gorm.Session{Logger: dbLogger.Default.LogMode(dbLogger.Silent)}).Model(&Token{}).Where("id = ? AND user_id = ? AND name <> ?", t.Id, t.UserId, ChatTokenName).Where(&Token{Key: t.Key}).
+		Updates(map[string]interface{}{"key": HashTokenKey(raw), "key_prefix": TokenKeyPrefix(raw)})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected != 1 {
+		return errors.New("令牌已变更，请重试")
+	}
+	t.Key, t.KeyPrefix = HashTokenKey(raw), TokenKeyPrefix(raw)
+	return nil
+}
+
+// ValidateStudioToken authenticates a server-side billing token by ID after
+// the session has already been authenticated. Never use a client-supplied ID.
+func ValidateStudioToken(id, userID int) (*Token, error) {
+	token, err := GetTokenByIds(id, userID)
+	if err != nil {
+		return nil, err
+	}
+	if token.Name != ChatTokenName {
+		return nil, errors.New("无效的令牌")
+	}
+	return validateTokenState(token)
 }

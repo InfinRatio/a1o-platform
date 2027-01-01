@@ -229,6 +229,11 @@ var (
 
 var RateLimitKeyExpirationDuration = 20 * time.Minute
 
+// Optional relay request limits (per one-minute window). A zero site cap
+// preserves the old behavior. A token can only lower, not exceed, the cap.
+var APITokenRPM = env.Int("API_TOKEN_RPM", 0)
+var APIUserRPM = env.Int("API_USER_RPM", 0)
+
 var EnableMetric = env.Bool("ENABLE_METRIC", false)
 var MetricQueueSize = env.Int("METRIC_QUEUE_SIZE", 10)
 var MetricSuccessRateThreshold = env.Float64("METRIC_SUCCESS_RATE_THRESHOLD", 0.8)

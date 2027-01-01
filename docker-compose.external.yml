@@ -7,7 +7,7 @@ services:
     restart: always
     command: --log-dir /app/logs
     ports:
-      - "3000:3000"
+      - "${A1O_BIND_ADDRESS:-0.0.0.0}:${A1O_PORT:-3000}:3000"
     volumes:
       - ./data/a1o-platform:/data
       - ./logs:/app/logs
@@ -16,6 +16,9 @@ services:
       SQLITE_PATH: ${SQLITE_PATH:-}
       LOG_SQL_DSN: ${LOG_SQL_DSN:-}
       REDIS_CONN_STRING: ${REDIS_CONN_STRING:-}
+      SYNC_FREQUENCY: ${SYNC_FREQUENCY:-60}
+      API_TOKEN_RPM: ${API_TOKEN_RPM:-0}
+      API_USER_RPM: ${API_USER_RPM:-0}
       SESSION_SECRET: ${SESSION_SECRET:-}
       SETUP_CODE: ${SETUP_CODE:-}
       UPSTREAM_CREDENTIAL_KEYS: ${UPSTREAM_CREDENTIAL_KEYS:-}
@@ -52,7 +55,7 @@ services:
 #      SYNC_FREQUENCY: "60"
 #      FRONTEND_BASE_URL: https://your-domain.com
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/status"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/healthz"]
       interval: 30s
       timeout: 10s
       retries: 3

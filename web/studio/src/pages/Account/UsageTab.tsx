@@ -1,6 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Loader2 } from 'lucide-react';
+import { Download, Loader2 } from 'lucide-react';
+import { studioFetch } from '@/helpers/studioRequest';
+import { showError } from '@/helpers/utils';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -17,25 +21,58 @@ const UsageTab: React.FC = () => {
   const [stats, setStats] = useState<LogStatistic[]>([]);
   const [logs, setLogs] = useState<UsageLog[]>([]);
   const [page, setPage] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [controls, setControls] = useState({model:'',token:'',start:'',end:''});
+  const [filters, setFilters] = useState<URLSearchParams>(new URLSearchParams());
+
+  const applyFilters = () => {
+    if (controls.start && controls.end && controls.start > controls.end) {
+      showError(t('studio.account.usage.invalidRange',{defaultValue:'End date must be on or after start date.'}));
+      return;
+    }
+    const query = new URLSearchParams();
+    if (controls.model.trim()) query.set('model_name',controls.model.trim());
+    if (controls.token.trim()) query.set('token_name',controls.token.trim());
+    if (controls.start) query.set('start_timestamp',String(Math.floor(new Date(controls.start+'T00:00:00').getTime()/1000)));
+    if (controls.end) query.set('end_timestamp',String(Math.floor(new Date(controls.end+'T23:59:59').getTime()/1000)));
+    setFilters(query);
+  };
+  const exportCSV = async () => {
+    setExporting(true);
+    try {
+      const response = await studioFetch('/api/log/self/export?' + filters);
+      if (response.status === 413) throw new Error(t('studio.account.usage.exportLimit',{defaultValue:'Export exceeds 10,000 rows. Narrow the date or model filter.'}));
+      if (!response.ok || !(response.headers.get('Content-Type') || '').startsWith('text/csv')) throw new Error(t('studio.account.usage.exportFailed',{defaultValue:'Export failed.'}));
+      const link = document.createElement('a');
+      const url = URL.createObjectURL(await response.blob());
+      link.href = url; link.download = 'a1o-usage.csv';
+      link.click(); window.setTimeout(() => URL.revokeObjectURL(url),1000);
+    } catch (error) { showError(error); }
+    finally { setExporting(false); }
+  };
 
   const reload = useCallback(
     async (targetPage: number) => {
       setLoading(true);
+      setFailed(false);
       try {
         const [quota, dashboard, logRows] = await Promise.all([
           accountApi.getUsedQuota(),
           accountApi.getDashboard(),
-          accountApi.listLogs(targetPage),
+          accountApi.listLogs(targetPage,filters),
         ]);
         setUsedQuota(quota.quota);
         setStats(dashboard);
         setLogs(logRows);
         setPage(targetPage);
+      } catch {
+        setFailed(true);
       } finally {
         setLoading(false);
       }
     },
-    []
+    [filters]
   );
 
   useEffect(() => {
@@ -76,6 +113,8 @@ const UsageTab: React.FC = () => {
             <div className='text-muted-foreground flex items-center justify-center py-10'>
               <Loader2 className='size-4 animate-spin' />
             </div>
+          ) : failed ? (
+            <Button variant='outline' onClick={() => void reload(page)}>{t('studio.list.retry')}</Button>
           ) : (
             <div className='space-y-6'>
               <div className='grid gap-4 sm:grid-cols-2'>
@@ -149,10 +188,24 @@ const UsageTab: React.FC = () => {
 
       <Card>
         <CardHeader>
-          <CardTitle className='text-base'>{t('studio.account.usage.logsTitle')}</CardTitle>
+          <div className='flex flex-wrap items-center justify-between gap-2'>
+            <CardTitle className='text-base'>{t('studio.account.usage.logsTitle')}</CardTitle>
+            <Button size='sm' variant='outline' disabled={exporting || loading} onClick={() => void exportCSV()}><Download />{t('studio.account.usage.exportCSV',{defaultValue:'Export filtered CSV'})}</Button>
+          </div>
+          <CardDescription>{t('studio.account.usage.logNote',{defaultValue:'Recorded consumption only. Charges can be estimates when upstream usage is unavailable. Totals may differ from account balances when logs are disabled or purged.'})}</CardDescription>
         </CardHeader>
         <CardContent>
-          {logs.length === 0 ? (
+          <div className='mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4'>
+            <div className='space-y-1'><Label htmlFor='usage-model'>{t('studio.account.usage.filterModel',{defaultValue:'Model (exact)'})}</Label><Input id='usage-model' value={controls.model} onChange={(e) => setControls({...controls,model:e.target.value})} /></div>
+            <div className='space-y-1'><Label htmlFor='usage-token'>{t('studio.account.usage.filterKey',{defaultValue:'Key name (exact)'})}</Label><Input id='usage-token' value={controls.token} onChange={(e) => setControls({...controls,token:e.target.value})} /></div>
+            <div className='space-y-1'><Label htmlFor='usage-start'>{t('studio.account.usage.fromDate',{defaultValue:'From'})}</Label><Input id='usage-start' type='date' value={controls.start} onChange={(e)=>setControls({...controls,start:e.target.value})} /></div>
+            <div className='space-y-1'><Label htmlFor='usage-end'>{t('studio.account.usage.toDate',{defaultValue:'Through'})}</Label><Input id='usage-end' type='date' value={controls.end} onChange={(e)=>setControls({...controls,end:e.target.value})} /></div>
+            <Button size='sm' variant='outline' disabled={loading} onClick={applyFilters}>{t('studio.account.usage.applyFilters',{defaultValue:'Apply filters'})}</Button>
+            <Button size='sm' variant='ghost' disabled={loading} onClick={()=>{setControls({model:'',token:'',start:'',end:''});setFilters(new URLSearchParams());}}>{t('studio.account.usage.resetFilters',{defaultValue:'Reset filters'})}</Button>
+          </div>
+          {loading ? (<p className='text-muted-foreground text-sm'>{t('auth.session.checking')}</p>) : failed ? (
+            <Button variant='outline' onClick={() => void reload(page)}>{t('studio.list.retry')}</Button>
+          ) : logs.length === 0 ? (
             <p className='text-muted-foreground py-6 text-center text-sm'>
               {t('studio.account.usage.logsEmpty')}
             </p>
@@ -169,8 +222,8 @@ const UsageTab: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {logs.map((log) => (
-                      <tr key={log.id} className='border-b last:border-0'>
+                    {logs.map((log,index) => (
+                      <tr key={log.request_id ? log.request_id+'-'+index : log.id+'-'+index} className='border-b last:border-0'>
                         <td className='text-muted-foreground py-2 pe-3 whitespace-nowrap'>
                           {formatStudioDate(log.created_at)}
                         </td>
@@ -182,8 +235,15 @@ const UsageTab: React.FC = () => {
                         </td>
                         <td className='py-2 pe-3 whitespace-nowrap'>
                           {renderNumber(log.prompt_tokens)} / {renderNumber(log.completion_tokens)}
+                          {!!((log.cache_read_tokens || 0)+(log.cache_write_tokens || 0)) && (
+                            <span className='block text-xs text-muted-foreground'>{t('studio.account.usage.cacheTokens',{defaultValue:'Cache read / write: {{read}} / {{write}}',read:renderNumber(log.cache_read_tokens || 0),write:renderNumber(log.cache_write_tokens || 0)})}</span>
+                          )}
                         </td>
-                        <td className='py-2 whitespace-nowrap'>{renderQuota(log.quota, t)}</td>
+                        <td className='py-2 whitespace-nowrap'>
+                          {renderQuota(log.quota, t, 6)}
+                          {(log.charge_basis || log.usage_state) && <span className='block text-xs text-muted-foreground'>{[log.charge_basis,log.usage_state].filter(Boolean).join(' · ')}</span>}
+                          {log.request_id && <span title={log.request_id} className='block max-w-36 truncate text-xs text-muted-foreground'>{log.request_id}</span>}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -201,7 +261,7 @@ const UsageTab: React.FC = () => {
                 <Button
                   variant='outline'
                   size='sm'
-                  disabled={logs.length === 0}
+                  disabled={logs.length < 10 || loading}
                   onClick={() => void reload(page + 1)}
                 >
                   {t('studio.account.usage.nextPage')}
@@ -209,6 +269,7 @@ const UsageTab: React.FC = () => {
               </div>
             </>
           )}
+          {!loading && !failed && logs.length === 0 && page > 0 && <Button variant='outline' size='sm' onClick={()=>void reload(page-1)}>{t('studio.account.usage.prevPage')}</Button>}
         </CardContent>
       </Card>
     </div>

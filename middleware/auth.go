@@ -91,6 +91,8 @@ func RootAuth() func(c *gin.Context) {
 	}
 }
 
+const studioTokenMarker = "internal-authenticated-studio-token"
+
 func TokenAuth() func(c *gin.Context) {
 	return func(c *gin.Context) {
 		ctx := c.Request.Context()
@@ -105,9 +107,15 @@ func TokenAuth() func(c *gin.Context) {
 		}
 		key = strings.TrimPrefix(key, "Bearer ")
 		key = strings.TrimPrefix(key, "sk-")
-		token, err := model.ValidateUserToken(key)
+		var token *model.Token
+		var err error
 		var channelFromToken string
-		if err != nil {
+		if internalID := c.GetInt(studioTokenMarker); internalID > 0 {
+			token, err = model.ValidateStudioToken(internalID, c.GetInt(ctxkey.Id))
+		} else {
+			token, err = model.ValidateUserToken(key)
+		}
+		if err != nil && c.GetInt(studioTokenMarker) == 0 {
 			// An administrator may pin a channel by appending its ID to the
 			// token. Try the complete key first so hyphens in real tokens
 			// remain valid.
@@ -171,6 +179,9 @@ func TokenAuth() func(c *gin.Context) {
 			c.Set(ctxkey.SpecificChannelId, channelId)
 		}
 
+		if !allowTokenRequest(c, token) {
+			return
+		}
 		c.Next()
 	}
 }

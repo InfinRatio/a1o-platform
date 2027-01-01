@@ -123,6 +123,7 @@ func SetApiRouter(router *gin.Engine) {
 			tokenRoute.GET("/search", controller.SearchTokens)
 			tokenRoute.GET("/:id", controller.GetToken)
 			tokenRoute.POST("/", controller.AddToken)
+			tokenRoute.POST("/:id/rotate", controller.RotateToken)
 			tokenRoute.PUT("/", controller.UpdateToken)
 			tokenRoute.DELETE("/:id", controller.DeleteToken)
 		}
@@ -143,6 +144,7 @@ func SetApiRouter(router *gin.Engine) {
 		logRoute.GET("/self/stat", middleware.UserAuth(), controller.GetLogsSelfStat)
 		logRoute.GET("/search", middleware.AdminAuth(), controller.SearchAllLogs)
 		logRoute.GET("/self", middleware.UserAuth(), controller.GetUserLogs)
+		logRoute.GET("/self/export", middleware.UserAuth(), controller.ExportUserUsageCSV)
 		logRoute.GET("/self/search", middleware.UserAuth(), controller.SearchUserLogs)
 		knowledgeRoute := apiRouter.Group("/knowledge", middleware.UserAuth())
 		knowledgeRoute.GET("/libraries", controller.ListKnowledgeLibraries)

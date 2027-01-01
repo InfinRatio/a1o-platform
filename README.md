@@ -59,7 +59,7 @@ The signed-in Model Catalog shows enabled model names, their access groups, and 
 
 ## Quick start with Docker
 
-The default instructions build the application from source. For a prebuilt Linux amd64 image, see the [GHCR deployment instructions](docs/database-deployment.md#deploy-a-prebuilt-image-from-ghcr).
+The default instructions build the application from source. For prebuilt Linux amd64/arm64 images in new releases, see the [GHCR deployment instructions](docs/database-deployment.md#deploy-a-prebuilt-image-from-ghcr).
 
 For a new installation, run the following from a shell with Docker Compose and OpenSSL.
 
@@ -76,7 +76,7 @@ For the web wizard enter the SETUP_CODE from the current server console or your 
 
 Open <http://localhost:3000/admin/setup> on first launch to create the root account. For unattended setup, pass `INITIAL_ROOT_PASSWORD` to the container before its first start. Once initialized, open Studio at <http://localhost:3000/> or the admin console at <http://localhost:3000/admin/>. Keep the data volume when replacing the container. For a public deployment, configure HTTPS and a persistent `SESSION_SECRET`.
 
-The default Compose deployment starts PostgreSQL and stores its data in `./data/postgres`. For SQLite or an existing PostgreSQL or MySQL database, use `docker compose -f docker-compose.external.yml up -d` and set `SQL_DSN` for external databases. Redis is optional.
+The default Compose deployment starts PostgreSQL and stores its data in `./data/postgres`. For a dedicated SQLite installation use `docker compose -f docker-compose.sqlite.yml up -d`; for an existing PostgreSQL or MySQL database, use `docker compose -f docker-compose.external.yml up -d` and set `SQL_DSN` for external databases. Redis is optional.
 
 If upgrading the previous bundled MySQL deployment, keep the same project directory and credentials and run `docker compose -f docker-compose.mysql.yml up -d`. Back up and transfer existing data before changing databases. See the [database deployment guide](docs/database-deployment.md) for the checks and rollback procedure.
 
@@ -149,6 +149,7 @@ curl http://localhost:3000/v1/chat/completions \
 - [Frontend development](web/README.md)
 - [Knowledge library formats, limits, and deployment](docs/knowledge-libraries.md)
 - [Account privacy, memory, and data deletion](docs/privacy.md)
+- [API key security and personal usage controls](docs/api-key-security.md)
 
 ## Development
 

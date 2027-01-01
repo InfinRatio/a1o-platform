@@ -47,3 +47,14 @@ func TestChannelPinRequiresAdministratorAndHyphenatedTokenWorks(t *testing.T) {
 	require.Equal(t, http.StatusOK, admin.Code)
 	require.Equal(t, "12", admin.Body.String())
 }
+
+func TestRelayRPMUsesStrictestCapAndSeparatesKeys(t *testing.T) {
+	require.Equal(t, 2, effectiveTokenRPM(2, 10))
+	require.Equal(t, 3, effectiveTokenRPM(0, 3))
+	require.Equal(t, 5, effectiveTokenRPM(5, 0))
+
+	require.True(t, allowInMemoryRelayRequest("test-rate-1", 1, 100))
+	require.False(t, allowInMemoryRelayRequest("test-rate-1", 1, 100))
+	require.True(t, allowInMemoryRelayRequest("test-rate-2", 1, 100))
+	require.True(t, allowInMemoryRelayRequest("test-rate-1", 1, 101))
+}

@@ -10,7 +10,10 @@ export interface TokenView {
   id: number;
   name: string;
   status: number;
-  key: string;
+  key?: string; // present only in create/rotate responses
+  key_prefix?: string;
+  rate_limit_rpm: number;
+  subnet?: string | null;
   created_time: number;
   accessed_time: number;
   expired_time: number;
@@ -49,6 +52,12 @@ export interface UsageLog {
   prompt_tokens: number;
   completion_tokens: number;
   quota: number;
+  cache_read_tokens?: number;
+  cache_write_tokens?: number;
+  cache_write_1h_tokens?: number;
+  usage_state?: string;
+  charge_basis?: string;
+  request_id?: string;
 }
 
 export const TOKEN_STATUS_ENABLED = 1;
@@ -69,15 +78,18 @@ const del = <T,>(url: string) => request<T>(url, { method: 'DELETE' });
 export interface TokenPayload {
   name: string;
   expired_time: number;
-  remain_quota: number;
+  remain_quota?: number;
   unlimited_quota: boolean;
   models: string | null;
+  subnet?: string | null;
+  rate_limit_rpm: number;
 }
 
 export const accountApi = {
   // API keys
-  listTokens: () => get<TokenView[]>('/api/token/'),
+  listTokens: (page = 0) => get<TokenView[]>('/api/token/?p=' + page),
   createToken: (payload: TokenPayload) => post<TokenView>('/api/token/', payload),
+  rotateToken: (id: number) => post<TokenView>('/api/token/' + id + '/rotate', {}),
   updateToken: (payload: TokenPayload & { id: number }) => put<TokenView>('/api/token/', payload),
   setTokenStatus: (token: { id: number; status: number }) =>
     put<boolean>('/api/token/', token, '?status_only=true'),
@@ -93,7 +105,7 @@ export const accountApi = {
   getDashboard: () => get<LogStatistic[]>('/api/user/dashboard'),
   getUsedQuota: () =>
     get<{ quota: number }>('/api/log/self/stat'),
-  listLogs: (page: number) => get<UsageLog[]>(`/api/log/self?p=${page}`),
+  listLogs: (page: number, filters?: URLSearchParams) => get<UsageLog[]>('/api/log/self?' + new URLSearchParams({ ...(filters ? Object.fromEntries(filters) : {}), p: String(page), type: '2' })),
 
   // Redeem
   redeem: (key: string) => post<number>('/api/user/topup', { key }),

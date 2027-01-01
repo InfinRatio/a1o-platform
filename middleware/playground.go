@@ -55,7 +55,10 @@ func sessionRelay(prefix, contentType string, maxBytes int64) gin.HandlerFunc {
 			}
 			request.Body = http.MaxBytesReader(c.Writer, request.Body, maxBytes)
 		}
-		request.Header.Set("Authorization", "Bearer sk-"+token.Key)
+		// No API credential ever enters the browser or a rewritten request.
+		// This marker is available only through the server-side authenticated alias.
+		c.Set(studioTokenMarker, token.Id)
+		request.Header.Del("Authorization")
 		c.Request = request
 		defer func() { c.Request = original }()
 		c.Next()

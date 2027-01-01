@@ -431,7 +431,18 @@
         "deleteTitle": "Delete API key",
         "deleteDescription": "Key \"{{name}}\" stops working immediately; clients using it will fail. Delete?",
         "createSuccess": "Key created",
-        "updateSuccess": "Key updated"
+        "updateSuccess": "Key updated",
+        "descriptionSafe": "Create a key and copy it immediately. Stored keys are masked; rotate to obtain a new one.",
+        "invalidLimits": "Please enter valid quota, expiry and rate limits.",
+        "copyFailed": "Copy failed. Select and copy the key manually.",
+        "rotate": "Rotate",
+        "rpm": "Requests per minute",
+        "rpmHint": "0 inherits the site limit. The site may enforce a lower limit.",
+        "subnet": "Allowed IP subnets",
+        "subnetHint": "Leave empty for no IP restriction.",
+        "issuedTitle": "Save your API key",
+        "issuedHint": "This is the only time this key is available. If it is lost, rotate it.",
+        "rotateHint": "Rotating {{name}} revokes the existing credential immediately. Update the clients that use it."
       },
       "usage": {
         "title": "My usage",
@@ -450,7 +461,19 @@
         "tokens": "Prompt / completion tokens",
         "spend": "Spend",
         "prevPage": "Previous",
-        "nextPage": "Next"
+        "nextPage": "Next",
+        "invalidRange": "End date must be on or after start date.",
+        "exportLimit": "Export exceeds 10,000 rows. Narrow the date or model filter.",
+        "exportFailed": "Export failed.",
+        "exportCSV": "Export filtered CSV",
+        "logNote": "Recorded consumption only. Charges can be estimates when upstream usage is unavailable. Totals may differ from account balances when logs are disabled or purged.",
+        "filterModel": "Model (exact)",
+        "filterKey": "Key name (exact)",
+        "fromDate": "From",
+        "toDate": "Through",
+        "applyFilters": "Apply filters",
+        "resetFilters": "Reset filters",
+        "cacheTokens": "Cache read / write: {{read}} / {{write}}"
       },
       "redeem": {
         "title": "Redemption code",
