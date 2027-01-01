@@ -51,6 +51,9 @@ export interface AgentPayload {
   sandbox_enabled: boolean;
   modes: AgentMode[];
   opening_hint: string;
+  temperature?: number | null;
+  top_p?: number | null;
+  max_tokens?: number;
 }
 
 export interface ChatSkillLite {
