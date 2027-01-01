@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"sync/atomic"
 	"time"
 
 	"github.com/InfinRatio/a1o-platform/model"
@@ -19,7 +20,7 @@ type attemptTelemetry struct {
 	model        string
 	start        time.Time
 	status       int
-	firstByte    *int64
+	firstByte    atomic.Int64
 	transportErr error
 }
 
@@ -32,9 +33,9 @@ type observedBody struct {
 
 func (b observedBody) Read(buf []byte) (int, error) {
 	n, err := b.ReadCloser.Read(buf)
-	if n > 0 && b.telemetry.firstByte == nil {
-		elapsed := time.Since(b.telemetry.start).Milliseconds()
-		b.telemetry.firstByte = &elapsed
+	if n > 0 {
+		// Some provider stream normalizers read in a separate goroutine.
+		b.telemetry.firstByte.CompareAndSwap(0, time.Since(b.telemetry.start).Milliseconds()+1)
 	}
 	return n, err
 }
@@ -76,9 +77,14 @@ func (t *attemptTelemetry) finish(ctx context.Context, result attemptOutcome, re
 			category = "interrupted"
 		}
 	}
+	var firstByte *int64
+	if elapsed := t.firstByte.Load(); elapsed > 0 {
+		n := elapsed - 1
+		firstByte = &n
+	}
 	model.RecordUpstreamAttempt(context.WithoutCancel(ctx), &model.Log{
 		ChannelId: t.channelID, ModelName: t.model,
 		ElapsedTime: time.Since(t.start).Milliseconds(), AttemptStatus: status,
-		AttemptOutcome: category, AttemptRetry: result.retry, FirstByteMS: t.firstByte,
+		AttemptOutcome: category, AttemptRetry: result.retry, FirstByteMS: firstByte,
 	})
 }
