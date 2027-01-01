@@ -1,0 +1,34 @@
+diff --git a/agent/executor.go b/agent/executor.go
+index d8d2c16..ccbbf4a 100644
+--- a/agent/executor.go
++++ b/agent/executor.go
+@@ -86,6 +86,9 @@ func (e *ModelExecutor) Invoke(ctx context.Context, req InvokeRequest) (InvokeRe
+ 	if err := applyDefaultReasoning(&req); err != nil {
+ 		return InvokeResult{}, err
+ 	}
++	if req.MaxOutputTokens <= 0 || req.MaxOutputTokens > 512 {
++		req.MaxOutputTokens = 512
++	}
+ 	if req.RunID <= 0 {
+ 		return InvokeResult{}, errors.New("agent invoke requires a run id")
+ 	}
+@@ -197,7 +200,18 @@ func (e *ModelExecutor) forward(ctx context.Context, req InvokeRequest, invocati
+ 		RetryLimit: config.RetryTimes,
+ 		HTTPClient: e.HTTPClient,
+ 		ConfigureUpstreamBody: func(body []byte, protocol native.Protocol, mappedModel string) ([]byte, error) {
+-			return configureGeneration(body, protocol, mappedModel, req)
++			configured, err := configureGeneration(body, protocol, mappedModel, req)
++			if err != nil {
++				return nil, err
++			}
++			if len(configured)+int(req.MaxOutputTokens)+1024 > 10000 {
++				return nil, errors.New("test guard: context too large")
++			}
++			if req.ReasoningEffort == nil || *req.ReasoningEffort != "low" {
++				return nil, errors.New("test guard: low effort required")
++			}
++			logger.SysLogf("live agent test guard: native bytes=%d output bound=%d", len(configured), req.MaxOutputTokens)
++			return configured, nil
+ 		},
+ 		OnSettlement: func(result billing.Settlement) {
+ 			settlement = &result
