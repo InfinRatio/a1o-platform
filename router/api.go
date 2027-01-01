@@ -19,6 +19,7 @@ func SetApiRouter(router *gin.Engine) {
 		apiRouter.POST("/setup", middleware.CriticalRateLimit(), controller.Setup)
 		apiRouter.GET("/models", middleware.UserAuth(), controller.DashboardListModels)
 		apiRouter.GET("/dashboard/business", middleware.AdminAuth(), controller.GetBusinessDashboard)
+		apiRouter.GET("/dashboard/upstream_audit", middleware.AdminAuth(), controller.ListUpstreamAudit)
 		apiRouter.GET("/notice", controller.GetNotice)
 		apiRouter.GET("/about", controller.GetAbout)
 		apiRouter.GET("/home_page_content", controller.GetHomePageContent)
@@ -41,6 +42,8 @@ func SetApiRouter(router *gin.Engine) {
 		apiRouter.GET("/payments/return/gmpay", controller.PaymentReturn)
 		apiRouter.GET("/payments/checkout/epay/:id", middleware.UserAuth(), controller.EPayV2Checkout)
 		apiRouter.GET("/payments/packages", middleware.UserAuth(), controller.ListPaymentPackages)
+		apiRouter.GET("/payments/admin/orders", middleware.AdminAuth(), controller.ListAdminPayments)
+		apiRouter.GET("/payments/admin/config", middleware.RootAuth(), controller.GetAdminPaymentConfig)
 		apiRouter.GET("/payments/orders", middleware.UserAuth(), controller.ListPaymentOrders)
 		apiRouter.POST("/payments/orders", middleware.UserAuth(), middleware.CriticalRateLimit(), controller.CreatePaymentOrder)
 

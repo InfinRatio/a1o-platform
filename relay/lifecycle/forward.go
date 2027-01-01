@@ -229,7 +229,8 @@ func Forward(ctx context.Context, dst http.ResponseWriter, input Request) *HTTPE
 			}
 		}
 		attempt := channel
-		outcome := func() attemptOutcome {
+		outcome := func() (outcome attemptOutcome) {
+			telemetry := attemptTelemetry{channelID: attempt.ID, model: mappedModel}
 			if subscription != nil {
 				// The lease covers the entire upstream operation and is
 				// released on every exit path.
@@ -317,6 +318,7 @@ func Forward(ctx context.Context, dst http.ResponseWriter, input Request) *HTTPE
 			}
 			var response *http.Response
 			var reservation *billing.NativeReservation
+			defer func() { telemetry.finish(ctx, outcome, reservation) }()
 			var sendErr *HTTPError
 			if native.UsesProviderTransport(attempt.Type) {
 				// The Bedrock runtime SDK owns the wire: its streaming frames
@@ -326,7 +328,9 @@ func Forward(ctx context.Context, dst http.ResponseWriter, input Request) *HTTPE
 				reservation, sendErr = reserveAttempt(ctx, attemptInput, attempt, mappedModel, upstreamProtocol)
 				if sendErr == nil {
 					var invokeErr error
+					telemetry.begin()
 					if response, invokeErr = native.BedrockInvoke(ctx, nativeRequest); invokeErr != nil {
+						telemetry.transportErr = invokeErr
 						reservation.Refund(settlementContext)
 						sendErr = &HTTPError{Status: http.StatusUnprocessableEntity, Message: invokeErr.Error()}
 					}
@@ -339,7 +343,9 @@ func Forward(ctx context.Context, dst http.ResponseWriter, input Request) *HTTPE
 				}
 				if sendErr == nil {
 					var doErr error
+					telemetry.begin()
 					if response, doErr = providerClient.Do(req); doErr != nil {
+						telemetry.transportErr = doErr
 						reservation.Refund(settlementContext)
 						logger.Errorf(settlementContext, "upstream request failed on channel %d: %v", attempt.ID, doErr)
 						if next, ok := selectRetry(ctx, input, attempt, tried, &retries); ok {
@@ -352,12 +358,14 @@ func Forward(ctx context.Context, dst http.ResponseWriter, input Request) *HTTPE
 			if sendErr != nil {
 				return attemptOutcome{err: sendErr}
 			}
+			telemetry.observe(response)
 			if attempt.Type == channeltype.Cloudflare {
 				response = native.NormalizeCloudflareResponse(response, nativeRequest)
 			}
 			if attempt.Type == channeltype.GeminiCLI {
 				response = native.NormalizeCodeAssistResponse(response, nativeRequest)
 			}
+			telemetry.status = response.StatusCode
 			if response.StatusCode < 200 || response.StatusCode >= 300 {
 				reservation.Refund(settlementContext)
 				if response.StatusCode >= 300 && response.StatusCode < 400 {
@@ -467,6 +475,7 @@ func Forward(ctx context.Context, dst http.ResponseWriter, input Request) *HTTPE
 			if copyErr == nil && usage.Complete && !usage.Seen && input.FallbackInputTokens > 0 {
 				usage.Input = input.FallbackInputTokens
 				usage.Seen = true
+				usage.Estimated = true
 			}
 			interrupted := copyErr != nil || ctx.Err() != nil || (input.Stream && !usage.Complete)
 			reservation.Settle(settlementContext, usage, input.Stream, interrupted)

@@ -8,10 +8,15 @@ type Report = {
   driver: string;
   sandbox: boolean;
   network: boolean;
+  enabled_channels?:number;
+  configured_models?:number;
+  priced_models?:number;
+  tested_channels?:number;
 };
 
 export default function Diagnostics() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const cn = i18n.resolvedLanguage?.startsWith("zh");
   const [report, setReport] = useState<Report | null>();
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -48,6 +53,11 @@ export default function Diagnostics() {
         </a>
       </Space>
       {report === null && <Alert type='error' message={t('release.error')} />}
+      {report && <Alert type='info' showIcon
+        message={cn ? '仅配置和运行环境检查，不发送付费调用' : 'Configuration and runtime checks only; no paid upstream calls'}
+        description={<div>{cn ? '已启用渠道 / 曾测试渠道：' : 'Enabled / previously tested channels: '}{report.enabled_channels ?? '—'} / {report.tested_channels ?? '—'}<br/>
+        {cn ? '已配置输入输出价格的渠道模型：' : 'Channel models with input/output prices: '}{report.priced_models ?? '—'} / {report.configured_models ?? '—'}{' '}
+        <a href='/admin/channel'>{cn ? '在渠道管理中手动测试（可能产生费用）' : 'Test a channel manually (may incur costs)'}</a></div>} />}
       {report && (
         <Descriptions bordered column={2} size='small'>
           {!('redis' in report.checks) && (

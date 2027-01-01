@@ -15,23 +15,16 @@ const (
 	businessLowBalanceUSD = 5.0
 	// businessTopModelsLimit bounds the model leaderboard on that screen.
 	businessTopModelsLimit = 8
-	// secondsPerDay converts the day arithmetic below into log timestamps,
-	// which are stored as unix seconds.
-	secondsPerDay = 24 * 60 * 60
 )
 
-// GetBusinessDashboard answers the admin's first screen: what the deployment
-// charged, what users paid in, how many people used it, and which upstreams
-// need attention.
-//
-// Cost and margin are deliberately absent. The gateway stores no upstream cost
-// per model, so any margin shown here would be invented; an operator who needs
-// it has to record cost per model first.
+// GetBusinessDashboard reports separate consumed quota, credited units,
+// recorded upstream rate estimates and paid-order gross receipts by currency.
 func GetBusinessDashboard(c *gin.Context) {
 	now := time.Now()
 	startOfToday := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()).Unix()
-	endOfToday := startOfToday + secondsPerDay - 1
-	startOfWeek := startOfToday - 6*secondsPerDay
+	todayDate := time.Unix(startOfToday, 0).In(now.Location())
+	endOfToday := todayDate.AddDate(0, 0, 1).Unix() - 1
+	startOfWeek := todayDate.AddDate(0, 0, -6).Unix()
 
 	today, err := model.GetBusinessLogStats(startOfToday, endOfToday)
 	if err != nil {
@@ -63,6 +56,16 @@ func GetBusinessDashboard(c *gin.Context) {
 		return
 	}
 
+	health, healthErr := model.GetUpstreamHealth(now.Add(-24 * time.Hour).Unix())
+	cashToday, cashTodayErr := model.PaidOrderTotals(startOfToday, endOfToday)
+	cashWeek, cashWeekErr := model.PaidOrderTotals(startOfWeek, endOfToday)
+	subscriptionCosts, subscriptionCostErr := model.GetSubscriptionCostSummary()
+	var testedChannels, enabledKeys, allRequests int64
+	setupErr := model.DB.Model(&model.Channel{}).Where("status = ? AND test_time > 0 AND response_time > 0", model.ChannelStatusEnabled).Count(&testedChannels).Error
+	keyErr := model.DB.Model(&model.Token{}).Where("status = ? AND (expired_time < 0 OR expired_time > ?) AND (unlimited_quota = ? OR remain_quota > 0)", model.TokenStatusEnabled, now.Unix(), true).Count(&enabledKeys).Error
+	requestErr := model.LOG_DB.Model(&model.Log{}).Where("type = ?", model.LogTypeConsume).Count(&allRequests).Error
+	var expiringAccounts int64
+	expiryErr := model.DB.Model(&model.UpstreamAccount{}).Where("status = ? AND credential_expires_at > 0 AND credential_expires_at <= ?", model.UpstreamAccountStatusEnabled, now.Add(24*time.Hour).Unix()).Count(&expiringAccounts).Error
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
@@ -73,6 +76,11 @@ func GetBusinessDashboard(c *gin.Context) {
 			"channels":              channels,
 			"total_users":           totalUsers,
 			"low_balance_threshold": businessLowBalanceUSD,
+			"upstream_health":       health, "upstream_health_available": healthErr == nil,
+			"cash_today": cashToday, "cash_week": cashWeek, "cash_available": cashTodayErr == nil && cashWeekErr == nil,
+			"subscription_cost": subscriptionCosts, "subscription_cost_available": subscriptionCostErr == nil,
+			"setup_progress":    gin.H{"available": setupErr == nil && keyErr == nil && requestErr == nil, "tested_channels": testedChannels, "enabled_keys": enabledKeys, "requests": allRequests},
+			"expiring_accounts": expiringAccounts, "account_health_available": expiryErr == nil,
 		},
 	})
 }

@@ -40,13 +40,7 @@ var paymentHTTP = &http.Client{
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
 
-type quotaPackage struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	Amount    int64  `json:"amount"`
-	CNYAmount int64  `json:"cny_amount,omitempty"`
-	Quota     int64  `json:"quota"`
-}
+type quotaPackage model.PaymentPackage
 
 func (p quotaPackage) price(provider string) (int64, string) {
 	if provider == epayProvider {
@@ -112,7 +106,7 @@ func loadPaymentConfig() (paymentConfig, error) {
 		nowKey: os.Getenv("NOWPAYMENTS_API_KEY"), nowSecret: os.Getenv("NOWPAYMENTS_IPN_SECRET"),
 		packages: []quotaPackage{}, providers: []string{}, nowCurrencies: []nowCurrencyOption{},
 	}
-	raw := os.Getenv("PAYMENT_PACKAGES")
+	raw, _ := model.ConfiguredPaymentPackages(os.Getenv("PAYMENT_PACKAGES"))
 	if raw == "" {
 		return cfg, nil
 	}
@@ -121,19 +115,13 @@ func loadPaymentConfig() (paymentConfig, error) {
 		site.Path != "" || site.RawQuery != "" || site.Fragment != "" || site.ForceQuery {
 		return cfg, errors.New("PAYMENT_PUBLIC_URL must be an HTTPS origin")
 	}
-	if len(raw) > 32768 || json.Unmarshal([]byte(raw), &cfg.packages) != nil || cfg.packages == nil || len(cfg.packages) > 24 {
-		return cfg, errors.New("invalid PAYMENT_PACKAGES")
+	packages, err := model.ParsePaymentPackages(raw)
+	if err != nil {
+		return cfg, err
 	}
-	ids := map[string]bool{}
-	for _, pack := range cfg.packages {
-		if !paymentIdentifier.MatchString(pack.ID) || ids[pack.ID] || strings.TrimSpace(pack.Name) == "" ||
-			len(pack.Name) > 100 || (pack.Amount == 0 && pack.CNYAmount == 0) ||
-			(pack.Amount != 0 && (pack.Amount < 50 || pack.Amount > 99999999)) ||
-			(pack.CNYAmount != 0 && (pack.CNYAmount < 1 || pack.CNYAmount > 99999999)) ||
-			pack.Quota < 1 || pack.Quota > 1_000_000_000_000 {
-			return cfg, fmt.Errorf("invalid payment package %q", pack.ID)
-		}
-		ids[pack.ID] = true
+	cfg.packages = make([]quotaPackage, len(packages))
+	for i, p := range packages {
+		cfg.packages[i] = quotaPackage(p)
 	}
 	if cfg.stripeKey != "" && cfg.stripeSecret != "" {
 		cfg.providers = append(cfg.providers, stripeProvider)

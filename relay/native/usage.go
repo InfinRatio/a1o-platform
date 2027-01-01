@@ -19,6 +19,7 @@ type Usage struct {
 	CacheCreation1h int64 `json:",omitempty"`
 	Reasoning       int64
 	Seen            bool
+	Estimated       bool `json:",omitempty"` // synthesized local fallback; not a provider report
 	Partial         bool `json:",omitempty"`
 	// Complete marks a protocol-level end event where one exists.
 	Complete bool

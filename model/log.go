@@ -30,11 +30,19 @@ type Log struct {
 	UsageState         string `json:"usage_state,omitempty"`
 	ChargeBasis        string `json:"charge_basis,omitempty"`
 	Interrupted        bool   `json:"interrupted,omitempty"`
-	ChannelId          int    `json:"channel" gorm:"index"`
-	RequestId          string `json:"request_id" gorm:"default:''"`
-	ElapsedTime        int64  `json:"elapsed_time" gorm:"default:0"` // unit is ms
-	IsStream           bool   `json:"is_stream" gorm:"default:false"`
-	SystemPromptReset  bool   `json:"system_prompt_reset" gorm:"default:false"`
+	// Estimated financial values are separate from quota and never sent to user-facing log APIs.
+	UpstreamCostMicros *int64  `json:"-" gorm:"type:bigint"`
+	RevenueMicros      *int64  `json:"-" gorm:"type:bigint"`
+	UpstreamCostRate   *string `json:"-" gorm:"type:text"`
+	AttemptOutcome     string  `json:"-"`
+	AttemptStatus      int     `json:"-"`
+	AttemptRetry       bool    `json:"-"`
+	FirstByteMS        *int64  `json:"-" gorm:"type:bigint"`
+	ChannelId          int     `json:"channel" gorm:"index"`
+	RequestId          string  `json:"request_id" gorm:"default:''"`
+	ElapsedTime        int64   `json:"elapsed_time" gorm:"default:0"` // unit is ms
+	IsStream           bool    `json:"is_stream" gorm:"default:false"`
+	SystemPromptReset  bool    `json:"system_prompt_reset" gorm:"default:false"`
 	// Agent run association, back-filled by the agent runtime's executor
 	// after settlement: consume logs stay the settlement source of truth,
 	// and these make the ModelInvocation→ConsumeLogId link queryable from
@@ -50,6 +58,7 @@ const (
 	LogTypeManage
 	LogTypeSystem
 	LogTypeTest
+	LogTypeUpstreamAttempt
 )
 
 func recordLogHelper(ctx context.Context, log *Log) {
@@ -121,7 +130,7 @@ func RecordTestLog(ctx context.Context, log *Log) {
 func GetAllLogs(logType int, startTimestamp int64, endTimestamp int64, modelName string, username string, tokenName string, startIdx int, num int, channel int) (logs []*Log, err error) {
 	var tx *gorm.DB
 	if logType == LogTypeUnknown {
-		tx = LOG_DB
+		tx = LOG_DB.Where("type <> ?", LogTypeUpstreamAttempt)
 	} else {
 		tx = LOG_DB.Where("type = ?", logType)
 	}
@@ -172,7 +181,7 @@ func GetUserLogs(userId int, logType int, startTimestamp int64, endTimestamp int
 
 func SearchAllLogs(keyword string) (logs []*Log, err error) {
 	pattern := "%" + keyword + "%"
-	err = LOG_DB.Where("content LIKE ? or model_name LIKE ? or token_name LIKE ? or username LIKE ?",
+	err = LOG_DB.Where("type <> ? AND (content LIKE ? or model_name LIKE ? or token_name LIKE ? or username LIKE ?)", LogTypeUpstreamAttempt,
 		pattern, pattern, pattern, pattern).
 		Order("id desc").Limit(config.MaxRecentItems).Find(&logs).Error
 	return logs, err
@@ -282,20 +291,21 @@ func SearchLogsByDayAndModel(userId, start, end int) (LogStatistics []*LogStatis
 }
 
 // BusinessLogStats aggregates the log facts the admin dashboard reports for one
-// time window. ConsumedQuota is the revenue side of the books: what users were
-// charged. TopupQuota is what they paid in.
+// time window. ConsumedQuota is the charged credit quantity; TopupQuota is
+// credit added (not necessarily money paid). Neither is cash receipts.
 type BusinessLogStats struct {
-	ConsumedQuota int64 `json:"consumed_quota"`
-	TopupQuota    int64 `json:"topup_quota"`
-	Requests      int64 `json:"requests"`
-	ActiveUsers   int64 `json:"active_users"`
+	ConsumedQuota              int64  `json:"consumed_quota"`
+	TopupQuota                 int64  `json:"topup_quota"`
+	CostCoveredRequests        int64  `json:"cost_covered_requests"`
+	CoveredRevenueMicros       int64  `json:"covered_revenue_micros"`
+	CoveredCostMicros          int64  `json:"covered_cost_micros"`
+	EstimatedGrossMarginMicros *int64 `json:"estimated_gross_margin_micros"`
+	Requests                   int64  `json:"requests"`
+	ActiveUsers                int64  `json:"active_users"`
 }
 
 func GetBusinessLogStats(startTimestamp int64, endTimestamp int64) (stats BusinessLogStats, err error) {
-	ifnull := "ifnull"
-	if common.UsingPostgreSQL {
-		ifnull = "COALESCE"
-	}
+	ifnull := "COALESCE"
 	sumQuota := func(logType int, target *int64) error {
 		return LOG_DB.Table("logs").
 			Select(fmt.Sprintf("%s(sum(quota),0)", ifnull)).
@@ -313,10 +323,23 @@ func GetBusinessLogStats(startTimestamp int64, endTimestamp int64) (stats Busine
 		Count(&stats.Requests).Error; err != nil {
 		return stats, err
 	}
+	// Do not retrospectively apply today's rates to historical logs.
+	var covered struct{ CostCoveredRequests, CoveredRevenueMicros, CoveredCostMicros int64 }
+	if err = LOG_DB.Model(&Log{}).
+		Select("count(1) AS cost_covered_requests, COALESCE(sum(revenue_micros),0) AS covered_revenue_micros, COALESCE(sum(upstream_cost_micros),0) AS covered_cost_micros").
+		Where("type = ? AND created_at BETWEEN ? AND ? AND revenue_micros IS NOT NULL AND upstream_cost_micros IS NOT NULL", LogTypeConsume, startTimestamp, endTimestamp).
+		Scan(&covered).Error; err != nil {
+		return stats, err
+	}
+	stats.CostCoveredRequests, stats.CoveredRevenueMicros, stats.CoveredCostMicros = covered.CostCoveredRequests, covered.CoveredRevenueMicros, covered.CoveredCostMicros
+	if stats.CostCoveredRequests > 0 {
+		margin := stats.CoveredRevenueMicros - stats.CoveredCostMicros
+		stats.EstimatedGrossMarginMicros = &margin
+	}
 	// Every logged action counts as activity, so a top-up or an admin edit
 	// still marks the account as active.
 	if err = LOG_DB.Model(&Log{}).
-		Where("created_at BETWEEN ? AND ?", startTimestamp, endTimestamp).
+		Where("created_at BETWEEN ? AND ? AND user_id > 0", startTimestamp, endTimestamp).
 		Distinct("user_id").Count(&stats.ActiveUsers).Error; err != nil {
 		return stats, err
 	}

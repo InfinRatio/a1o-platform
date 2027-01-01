@@ -2,6 +2,7 @@ package billing
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -35,6 +36,8 @@ type NativeReservation struct {
 	mu                sync.Mutex
 	finished          bool
 	settlement        *Settlement
+	costPrice         *model.UpstreamCostPrice
+	quotaPerUnit      float64
 }
 
 // Settlement carries the observed provider counters and the actual charge.
@@ -83,6 +86,7 @@ func ReserveNativeQuota(ctx context.Context, reservation *NativeReservation, max
 		reservation.CacheWrite1hRatio = *cache.Write1h
 	}
 	reservation.StartedAt = time.Now()
+	reservation.costPrice, reservation.quotaPerUnit = model.CostPriceSnapshot(reservation.ChannelID, reservation.ModelName)
 	reservation.Reserved = int64(math.Ceil(float64(config.PreConsumedQuota+maxOutputTokens) * reservation.ModelRatio * reservation.GroupRatio))
 	if reservation.Reserved < 0 {
 		return nil, errors.New("invalid quota reservation")
@@ -114,6 +118,7 @@ func ReserveFixedQuota(ctx context.Context, reservation *NativeReservation, amou
 	// so no completion price participates.
 	reservation.CompletionRatio = 0
 	reservation.StartedAt = time.Now()
+	reservation.costPrice, reservation.quotaPerUnit = model.CostPriceSnapshot(reservation.ChannelID, reservation.ModelName)
 	reservation.Reserved = amount
 	reservation.quota, err = Reserve(ctx, reservation.UserID, reservation.TokenID, amount)
 	if err != nil {
@@ -174,7 +179,7 @@ func (r *NativeReservation) Settle(ctx context.Context, usage native.Usage, stre
 	r.settlement = settlement
 	r.finished = true
 	quota = settlement.Quota
-	if quota == 0 {
+	if quota == 0 && !usage.Seen {
 		return
 	}
 	content := fmt.Sprintf("native protocol; ratio: %.2f × %.2f × %.2f", r.ModelRatio, r.GroupRatio, r.CompletionRatio)
@@ -202,6 +207,18 @@ func (r *NativeReservation) Settle(ctx context.Context, usage native.Usage, stre
 		IsStream:           streamed,
 		ElapsedTime:        time.Since(r.StartedAt).Milliseconds(),
 		SystemPromptReset:  r.SystemPromptReset,
+		RevenueMicros:      model.RevenueMicros(quota, r.quotaPerUnit),
+	}
+	// Only complete, non-interrupted provider usage estimates cost;
+	// fallback usage may be inferred by the caller and is not billed fact.
+	if r.costPrice != nil {
+		if raw, err := json.Marshal(r.costPrice); err == nil {
+			encoded := string(raw)
+			log.UpstreamCostRate = &encoded
+		}
+		if usage.Seen && usage.Complete && !usage.Partial && !usage.Estimated && !interrupted {
+			log.UpstreamCostMicros = r.costPrice.EstimateMicros(usage.Input, usage.Output, usage.CacheRead, usage.CacheCreation, usage.CacheCreation1h)
+		}
 	}
 	model.RecordConsumeLog(ctx, log)
 	// RecordConsumeLog may be disabled or fail; a zero id means the
@@ -247,16 +264,17 @@ func (r *NativeReservation) SettleDirect(ctx context.Context, amount, promptToke
 		content += "; response interrupted"
 	}
 	log := &model.Log{
-		UserId:       r.UserID,
-		ChannelId:    r.ChannelID,
-		PromptTokens: int(promptTokens),
-		ModelName:    r.ModelName,
-		TokenName:    r.TokenName,
-		Quota:        int(quota),
-		ChargeBasis:  settlement.ChargeBasis,
-		Interrupted:  interrupted,
-		Content:      content,
-		ElapsedTime:  time.Since(r.StartedAt).Milliseconds(),
+		UserId:        r.UserID,
+		ChannelId:     r.ChannelID,
+		PromptTokens:  int(promptTokens),
+		ModelName:     r.ModelName,
+		TokenName:     r.TokenName,
+		Quota:         int(quota),
+		ChargeBasis:   settlement.ChargeBasis,
+		RevenueMicros: model.RevenueMicros(quota, r.quotaPerUnit),
+		Interrupted:   interrupted,
+		Content:       content,
+		ElapsedTime:   time.Since(r.StartedAt).Milliseconds(),
 	}
 	model.RecordConsumeLog(ctx, log)
 	settlement.ConsumeLogID = log.Id

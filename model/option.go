@@ -73,6 +73,10 @@ func InitOptionMap() {
 	config.OptionMap["PreConsumedQuota"] = strconv.FormatInt(config.PreConsumedQuota, 10)
 	config.OptionMap["ModelRatio"] = billingratio.ModelRatio2JSONString()
 	config.OptionMap["ModelCachePrices"] = billingratio.ModelCachePricesJSON()
+	config.OptionMap[UpstreamCostPricesOption] = "[]"
+	config.OptionMap[PaymentPackagesOption] = ""
+	config.OptionMap[SubscriptionCostsOption] = "[]"
+	upstreamCostPrices = nil
 	config.OptionMap["GroupRatio"] = billingratio.GroupRatio2JSONString()
 	config.OptionMap["CompletionRatio"] = billingratio.CompletionRatio2JSONString()
 	config.OptionMap["TopUpLink"] = config.TopUpLink
@@ -120,6 +124,27 @@ func SyncOptions(frequency int) {
 }
 
 func UpdateOption(key string, value string) error {
+	if key == UpstreamCostPricesOption || key == PaymentPackagesOption || key == SubscriptionCostsOption {
+		if key == UpstreamCostPricesOption {
+			if _, err := parseUpstreamCostPrices(value); err != nil {
+				return err
+			}
+		} else if key == SubscriptionCostsOption {
+			if _, err := ParseSubscriptionCosts(value); err != nil {
+				return err
+			}
+		} else if value != "" {
+			if _, err := ParsePaymentPackages(value); err != nil {
+				return err
+			}
+		}
+		optionReloadMu.Lock()
+		defer optionReloadMu.Unlock()
+		if err := DB.Save(&Option{Key: key, Value: value}).Error; err != nil {
+			return err
+		}
+		return updateOptionMap(key, value)
+	}
 	if key == studioDisabledLanguagesOption {
 		return updateStudioDisabledLanguages(value)
 	}
@@ -240,10 +265,11 @@ var floatOptionBindings = map[string]*float64{
 // customOptionSetters holds the keys whose update does more than assign one
 // config variable.
 var customOptionSetters = map[string]func(value string) error{
-	"CompletionRatio":  billingratio.UpdateCompletionRatioByJSONString,
-	"GroupRatio":       billingratio.UpdateGroupRatioByJSONString,
-	"ModelRatio":       billingratio.UpdateModelRatioByJSONString,
-	"ModelCachePrices": billingratio.UpdateModelCachePrices,
+	"CompletionRatio":        billingratio.UpdateCompletionRatioByJSONString,
+	"GroupRatio":             billingratio.UpdateGroupRatioByJSONString,
+	"ModelRatio":             billingratio.UpdateModelRatioByJSONString,
+	"ModelCachePrices":       billingratio.UpdateModelCachePrices,
+	UpstreamCostPricesOption: setUpstreamCostPrices,
 	"EmailDomainWhitelist": func(value string) error {
 		config.EmailDomainWhitelist = strings.Split(value, ",")
 		return nil
@@ -264,6 +290,16 @@ var customOptionSetters = map[string]func(value string) error{
 func updateOptionMap(key string, value string) (err error) {
 	if key == ModelMetadataOption {
 		if _, err := ParseModelMetadata(value); err != nil {
+			return err
+		}
+	}
+	if key == SubscriptionCostsOption {
+		if _, err := ParseSubscriptionCosts(value); err != nil {
+			return err
+		}
+	}
+	if key == PaymentPackagesOption && value != "" {
+		if _, err := ParsePaymentPackages(value); err != nil {
 			return err
 		}
 	}

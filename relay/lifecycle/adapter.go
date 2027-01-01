@@ -61,7 +61,12 @@ func forwardAdapter(ctx context.Context, dst http.ResponseWriter, input Request,
 		if err != nil {
 			return &HTTPError{Status: http.StatusForbidden, Message: err.Error()}
 		}
+		telemetry := attemptTelemetry{channelID: channel.ID, model: mappedModel}
+		telemetry.begin()
 		result := attempt(channel, mappedModel)
+		if result.Response != nil {
+			telemetry.observe(result.Response)
+		}
 		if result.Err != nil {
 			if result.OutputStarted {
 				if input.FixedQuota > 0 {
@@ -71,20 +76,24 @@ func forwardAdapter(ctx context.Context, dst http.ResponseWriter, input Request,
 				}
 				notifySettlement(input, reservation)
 				logger.Errorf(settlementContext, "provider response interrupted on channel %d: %s", channel.ID, result.Err.Message)
+				telemetry.finish(ctx, attemptOutcome{err: result.Err}, reservation)
 				return nil
 			}
 			reservation.Refund(settlementContext)
 			if Retryable(result.Err.Status, false, input.Principal.SpecificChannel, ctx.Err() != nil) {
 				if next, ok := selectRetry(ctx, input, channel, tried, &remaining); ok {
+					telemetry.finish(ctx, attemptOutcome{err: result.Err, retry: true}, reservation)
 					channel = next
 					continue
 				}
 			}
+			telemetry.finish(ctx, attemptOutcome{err: result.Err}, reservation)
 			return result.Err
 		}
 		if dst != nil && result.Response != nil {
 			httpErr := settleFixedQuota(ctx, settlementContext, dst, result.Response, input, reservation, channel)
 			notifySettlement(input, reservation)
+			telemetry.finish(ctx, attemptOutcome{err: httpErr}, reservation)
 			return httpErr
 		}
 		if input.FixedQuota > 0 {
@@ -94,6 +103,7 @@ func forwardAdapter(ctx context.Context, dst http.ResponseWriter, input Request,
 				ctx.Err() != nil || (input.Stream && !result.Usage.Complete))
 		}
 		notifySettlement(input, reservation)
+		telemetry.finish(ctx, attemptOutcome{}, reservation)
 		return nil
 	}
 }

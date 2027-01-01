@@ -1,15 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Card, Divider, Space, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Divider, Space, Tag, Typography } from 'antd';
 import { Link } from 'react-router-dom';
 
-import { API, isAdmin, isRoot } from '../helpers';
+import { API, isAdmin } from '../helpers';
 import { renderQuota } from '../helpers/render';
+import { ChannelTelemetry, EconomicsSummary, OperatorManagement, Onboarding, type CostStats, type HealthReport } from './OperatorPanels';
 
-interface WindowStats {
+interface WindowStats extends CostStats {
   consumed_quota: number;
   topup_quota: number;
-  requests: number;
   active_users: number;
 }
 
@@ -29,6 +29,16 @@ interface BusinessData {
   channels: ChannelHealth;
   total_users: number;
   low_balance_threshold: number;
+  upstream_health?: HealthReport;
+  upstream_health_available: boolean;
+  cash_today: {currency:string;amount:number;orders:number}[];
+  cash_week: {currency:string;amount:number;orders:number}[];
+  cash_available: boolean;
+  subscription_cost?: {monthly_micros:number;configured:number;enabled_accounts:number};
+  subscription_cost_available?:boolean;
+  setup_progress?: {available:boolean;tested_channels:number;enabled_keys:number;requests:number};
+  expiring_accounts?: number;
+  account_health_available: boolean;
 }
 
 const statValueStyle = { fontSize: '1.6em', fontWeight: 600, lineHeight: 1.3 };
@@ -36,11 +46,12 @@ const statLabelStyle = { color: '#596674', fontSize: '0.85em' };
 
 // BusinessOverview is the administrator's first screen: what the deployment
 // charged, what users paid in, who used it, and which upstreams need attention.
-// Upstream cost and margin are absent because the gateway stores no cost per
-// model, and a made-up margin would be worse than none.
+// Cost estimates are shown only for settled calls with captured cost rates.
 const BusinessOverview = () => {
-  const { t } = useTranslation();
-  const [data, setData] = useState<BusinessData | null>(null);
+  const { t,i18n } = useTranslation();
+  const cn = i18n.resolvedLanguage?.startsWith("zh");
+  const [data, setData] = useState<BusinessData | null>();
+  const [refresh, setRefresh] = useState(0);
 
   useEffect(() => {
     if (!isAdmin()) {
@@ -52,17 +63,17 @@ const BusinessOverview = () => {
         const { success, data } = res.data;
         if (success) {
           setData(data);
-        }
+        } else setData(null);
       } catch {
+        setData(null);
         // the interceptor toasts the error
       }
     };
     load().then();
-  }, []);
+  }, [refresh]);
 
-  if (!data) {
-    return <></>;
-  }
+  if (!isAdmin()) return null;
+  if (!data) return <Card loading={data === undefined}>{data === null && <Alert type='error' message={t('release.error')} action={<Button onClick={()=>setRefresh(n=>n+1)}>{t('release.refresh')}</Button>}/>}</Card>;
 
   const attention =
     data.channels.auto_disabled +
@@ -72,16 +83,8 @@ const BusinessOverview = () => {
 
   return (
     <Card className='chart-card' style={{ marginBottom: '1em' }}>
-      {data.week.requests === 0 && (
-        <div className='setup-guide'>
-          <strong>{t('release.start')}</strong>
-          <Link to='/channel/add'>1. {t('channel.buttons.add')}</Link>
-          {isRoot() && <Link to='/setting?tab=operation'>{t('release.pricing')}</Link>}
-          <Link to='/channel'>2. {t('release.test')}</Link>
-          <a href='/account?tab=tokens'>3. {t('release.key')}</a>
-          <a href='/chat'>4. {t('release.call')}</a>
-        </div>
-      )}
+      <Onboarding enabled={data.channels.enabled} progress={data.setup_progress} />
+      <Button onClick={() => setRefresh(n => n+1)} style={{float:'right'}}>{t('release.refresh')}</Button>
       <Typography.Title level={4}>
         {t('business.title')}
         {attention > 0 && (
@@ -91,7 +94,7 @@ const BusinessOverview = () => {
         )}
       </Typography.Title>
       <Typography.Paragraph type='secondary' style={{ fontSize: '0.85em' }}>
-        {t('business.costNotice')}
+        {cn ? '下方消耗与充值为额度按当前显示单位换算，并非实际现金收入。' : 'Consumed and credited quota below use the current display conversion; they are not actual cash receipts.'}
       </Typography.Paragraph>
 
       <Space className='metric-row' size={16} wrap style={{ display: 'flex', marginTop: 8 }}>
@@ -105,7 +108,7 @@ const BusinessOverview = () => {
           <div style={{ ...statValueStyle, color: '#52c41a' }}>
             {renderQuota(data.today.topup_quota, t)}
           </div>
-          <div style={statLabelStyle}>{t('business.todayTopup')}</div>
+          <div style={statLabelStyle}>{cn ? '今日到账额度' : 'Credits added today'}</div>
         </div>
         <div>
           <div style={statValueStyle}>{data.today.requests}</div>
@@ -130,7 +133,7 @@ const BusinessOverview = () => {
           <div style={{ ...statValueStyle, fontSize: '1.3em' }}>
             {renderQuota(data.week.topup_quota, t)}
           </div>
-          <div style={statLabelStyle}>{t('business.weekTopup')}</div>
+          <div style={statLabelStyle}>{cn ? '近七日到账额度' : 'Credits added, 7 days'}</div>
         </div>
         <div>
           <div style={{ ...statValueStyle, fontSize: '1.3em' }}>
@@ -146,6 +149,9 @@ const BusinessOverview = () => {
         </div>
       </Space>
 
+      <EconomicsSummary today={data.today} week={data.week} cashToday={data.cash_today} cashWeek={data.cash_week} cashAvailable={data.cash_available} subscriptionCost={data.subscription_cost_available ? data.subscription_cost : undefined}/>
+      <ChannelTelemetry report={data.upstream_health} available={data.upstream_health_available} expiringAccounts={data.expiring_accounts} accountAvailable={data.account_health_available}/>
+      <OperatorManagement/>
       <Divider />
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 24 }}>
