@@ -53,6 +53,7 @@ type studioRunPayload struct {
 	AgentVersionId   int   `json:"agent_version_id"`
 	ReferenceFileId  int   `json:"reference_file_id"`
 	ModelTokenBudget int64 `json:"model_token_budget"`
+	ModelQuotaBudget int64 `json:"model_quota_budget"`
 }
 
 // CreateStudioRun accepts a new work run: creates (or reuses) the task,
@@ -70,6 +71,10 @@ func CreateStudioRun(c *gin.Context) {
 	}
 	if payload.ModelTokenBudget < 0 || payload.ModelTokenBudget > model.MaxWorkModelTokenBudget {
 		chatError(c, errors.New("模型调用 token 停止阈值超出允许范围"))
+		return
+	}
+	if payload.ModelQuotaBudget < 0 || payload.ModelQuotaBudget > model.MaxWorkModelQuotaBudget {
+		chatError(c, errors.New("模型调用额度停止阈值超出允许范围"))
 		return
 	}
 	if payload.IdempotencyKey == "" {
@@ -114,7 +119,7 @@ func CreateStudioRun(c *gin.Context) {
 		taskMatches := payload.TaskId == 0 || existing.TaskId == payload.TaskId
 		if existing.Kind != payload.Kind || existing.Model != effectiveModel ||
 			existing.AgentVersionId != payload.AgentVersionId || existing.ReferenceFileId != payload.ReferenceFileId ||
-			existing.ModelTokenBudget != payload.ModelTokenBudget ||
+			existing.ModelTokenBudget != payload.ModelTokenBudget || existing.ModelQuotaBudget != payload.ModelQuotaBudget ||
 			!taskMatches || !runInputMatches(existing, input) {
 			chatError(c, errors.New("幂等键已用于不同的运行请求"))
 			return
@@ -158,8 +163,8 @@ func CreateStudioRun(c *gin.Context) {
 		UserId: userId, Kind: "work", Status: model.RunStatusQueued,
 		TaskId: task.Id, IdempotencyKey: payload.IdempotencyKey,
 		AgentVersionId: payload.AgentVersionId, ReferenceFileId: payload.ReferenceFileId,
-		ModelTokenBudget: payload.ModelTokenBudget,
-		Model:            effectiveModel, InputItems: &frozen, ContextItems: &frozen,
+		ModelTokenBudget: payload.ModelTokenBudget, ModelQuotaBudget: payload.ModelQuotaBudget,
+		Model: effectiveModel, InputItems: &frozen, ContextItems: &frozen,
 	}
 	if err := model.CreateAgentRun(run); err != nil {
 		if errors.Is(err, model.ErrAgentRunIdempotencyConflict) {
@@ -272,6 +277,8 @@ type runProjection struct {
 	PromptTokens     int64            `json:"prompt_tokens"`
 	CompletionTokens int64            `json:"completion_tokens"`
 	Invocations      int64            `json:"invocations"`
+	ModelSpentQuota  int64            `json:"model_spent_quota"`
+	ModelSpendKnown  bool             `json:"model_spend_known"`
 	// Reconciliation forensics, computed for needs_reconciliation runs: how
 	// many model calls ended without a verifiable outcome and which tool
 	// executions started but never recorded a result. The resume dialog
@@ -312,6 +319,7 @@ func buildRunProjection(run *model.AgentRun) (*runProjection, error) {
 		return nil, err
 	}
 	projection.Invocations = int64(len(invocations))
+	projection.ModelSpentQuota, projection.ModelSpendKnown = model.RunModelSpentQuota(invocations)
 	for _, invocation := range invocations {
 		if invocation.Status == model.InvocationStatusUnknown {
 			projection.UnknownInvocations++

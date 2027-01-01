@@ -87,6 +87,7 @@ type AgentRun struct {
 	// ModelTokenBudget is an optional before-next-call stop threshold for Work.
 	// Input and output tokens from billed model invocations are counted once.
 	ModelTokenBudget int64  `json:"model_token_budget" gorm:"bigint;not null;default:0"`
+	ModelQuotaBudget int64  `json:"model_quota_budget" gorm:"bigint;not null;default:0"`
 	IdempotencyKey   string `json:"idempotency_key" gorm:"type:varchar(255);uniqueIndex:idx_agent_run_idempotency,priority:2"`
 	// Lease and fencing for work-mode queue claims: LeaseOwner identifies
 	// the claiming scheduler instance, LeaseExpireTime the heartbeat
