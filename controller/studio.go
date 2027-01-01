@@ -50,8 +50,9 @@ type studioRunPayload struct {
 	IdempotencyKey string `json:"idempotency_key"`
 	// AgentVersionId pins an immutable agent configuration on the run; 0
 	// runs the platform's default work behavior.
-	AgentVersionId  int `json:"agent_version_id"`
-	ReferenceFileId int `json:"reference_file_id"`
+	AgentVersionId   int   `json:"agent_version_id"`
+	ReferenceFileId  int   `json:"reference_file_id"`
+	ModelTokenBudget int64 `json:"model_token_budget"`
 }
 
 // CreateStudioRun accepts a new work run: creates (or reuses) the task,
@@ -65,6 +66,10 @@ func CreateStudioRun(c *gin.Context) {
 	}
 	if payload.Kind != "work" {
 		chatError(c, errors.New("目前仅支持 kind=work 的运行；聊天请使用会话接口"))
+		return
+	}
+	if payload.ModelTokenBudget < 0 || payload.ModelTokenBudget > model.MaxWorkModelTokenBudget {
+		chatError(c, errors.New("模型调用 token 停止阈值超出允许范围"))
 		return
 	}
 	if payload.IdempotencyKey == "" {
@@ -109,6 +114,7 @@ func CreateStudioRun(c *gin.Context) {
 		taskMatches := payload.TaskId == 0 || existing.TaskId == payload.TaskId
 		if existing.Kind != payload.Kind || existing.Model != effectiveModel ||
 			existing.AgentVersionId != payload.AgentVersionId || existing.ReferenceFileId != payload.ReferenceFileId ||
+			existing.ModelTokenBudget != payload.ModelTokenBudget ||
 			!taskMatches || !runInputMatches(existing, input) {
 			chatError(c, errors.New("幂等键已用于不同的运行请求"))
 			return
@@ -152,7 +158,8 @@ func CreateStudioRun(c *gin.Context) {
 		UserId: userId, Kind: "work", Status: model.RunStatusQueued,
 		TaskId: task.Id, IdempotencyKey: payload.IdempotencyKey,
 		AgentVersionId: payload.AgentVersionId, ReferenceFileId: payload.ReferenceFileId,
-		Model: effectiveModel, InputItems: &frozen, ContextItems: &frozen,
+		ModelTokenBudget: payload.ModelTokenBudget,
+		Model:            effectiveModel, InputItems: &frozen, ContextItems: &frozen,
 	}
 	if err := model.CreateAgentRun(run); err != nil {
 		if errors.Is(err, model.ErrAgentRunIdempotencyConflict) {
