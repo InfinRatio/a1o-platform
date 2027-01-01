@@ -121,11 +121,11 @@ const App: React.FC<{ status: StudioStatus | null }> = ({ status }) => {
     <div className='flex min-h-screen flex-col'>
       <header className='bg-background/95 supports-backdrop-filter:bg-background/60 sticky top-0 z-40 border-b backdrop-blur'>
         <div className='mx-auto flex h-14 w-full max-w-6xl items-center justify-between px-4'>
-          <Link to='/' className='flex items-center gap-2'>
-            <img src={getLogo()} alt='' className='size-7 object-contain' />
-            <span className='text-base font-semibold' title={[status?.version, status?.revision && status.revision !== 'unknown' ? status.revision.slice(0, 8) : ''].filter(Boolean).join(' · ')}>{getSystemName()}</span>
+          <Link to='/' className='flex min-w-0 items-center gap-2'>
+            <img src={getLogo()} alt='' className='size-7 shrink-0 object-contain' />
+            <span className='min-w-0 truncate text-sm font-semibold sm:text-base' title={[status?.version, status?.revision && status.revision !== 'unknown' ? status.revision.slice(0, 8) : ''].filter(Boolean).join(' · ')}>{getSystemName()}</span>
           </Link>
-          <div className='flex items-center gap-2'>
+          <div className='flex min-w-0 shrink-0 items-center gap-1 sm:gap-2'>
             <LanguageSwitcher />
             {session === 'ready' && user ? (
               <>
@@ -134,7 +134,7 @@ const App: React.FC<{ status: StudioStatus | null }> = ({ status }) => {
                     <a href='/admin/channel'>{t('auth.header.admin')}</a>
                   </Button>
                 )}
-                <Link className='rounded-md bg-muted px-3 py-1.5 text-sm hover:underline' to='/account'>{user.username} · {t('studio.home.account.title')}</Link>
+                <Link className='max-w-32 truncate rounded-md bg-muted px-2 py-1.5 text-sm hover:underline sm:max-w-56 sm:px-3' to='/account'><span className='hidden sm:inline'>{user.username} · </span>{t('studio.home.account.title')}</Link>
                 <Button variant='ghost' size='icon-sm' onClick={logout} title={t('auth.header.logout')} aria-label={t('auth.header.logout')}>
                   <LogOut />
                 </Button>
@@ -158,7 +158,7 @@ const App: React.FC<{ status: StudioStatus | null }> = ({ status }) => {
           </nav>
         )}
       </header>
-      <main className='flex-1'>
+      <main className='min-w-0 flex-1'>
         <React.Suspense fallback={<p role='status' className='p-6'>{t('auth.session.checking')}</p>}><Routes>
           <Route path='/' element={<Home />} />
           <Route

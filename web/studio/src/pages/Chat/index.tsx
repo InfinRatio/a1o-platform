@@ -3,8 +3,7 @@ import { Link, useSearchParams, useLocation, useNavigate } from 'react-router-do
 import { useTranslation } from 'react-i18next';
 import { Archive, Bot, Folder, Menu, MessageSquarePlus, MoreHorizontal, PanelLeftClose, Pencil, Pin, Save, Search, Settings2, Trash2, Wrench } from 'lucide-react';
 
-import ModelPicker from '@/components/ModelPicker';
-import { studioRequest } from '@/helpers/studioRequest';
+import ModelPicker, { filterModelIds, useModelCatalog } from '@/components/ModelPicker';
 import { ModelAccess } from '@/components/ModelAccess';
 import { API } from '@/helpers/api';
 import { isChatImage, uploadSize } from '@/helpers/uploadLimits';
@@ -80,7 +79,7 @@ const Chat = () => {
   const [editedContent, setEditedContent] = React.useState('');
   const [uploading, setUploading] = React.useState(false);
   const uploadingRef = React.useRef(false);
-  const [prices, setPrices] = React.useState<Record<string, { input: number; output: number }>>({});
+  const { result: modelCatalog } = useModelCatalog();
 
   const [sessions, setSessions] = React.useState<ChatSession[]>([]);
   const [activeSession, setActiveSession] = React.useState<ChatSession | null>(null);
@@ -103,7 +102,9 @@ const Chat = () => {
   const [skills, setSkills] = React.useState<ChatSkill[]>([]);
   const [selectedSkillIds, setSelectedSkillIds] = React.useState<number[]>([]);
   const [pinnedSkills, setPinnedSkills] = React.useState<{ sessionId: number; ids: number[] }>();
-  const [models, setModels] = React.useState<string[]>([]);
+  const [rawModels, setModels] = React.useState<string[]>([]);
+  const models = React.useMemo(() => filterModelIds(rawModels, modelCatalog, 'chat'), [rawModels, modelCatalog]);
+  const prices = React.useMemo(() => Object.fromEntries((modelCatalog?.models ?? []).filter(m => m.usable && m.price).map(m => [m.name, m.price!])), [modelCatalog]);
   const [creatingSession, setCreatingSession] = React.useState(false);
   const [modelState, setModelState] = React.useState<'loading' | 'ready' | 'error'>('loading');
   const reloadModels = React.useCallback(() => {
@@ -192,14 +193,6 @@ const Chat = () => {
     return () => { clearTimeout(timer); request.abort(); };
   }, [searchText, sessions]);
 
-  React.useEffect(() => {
-    const abort = new AbortController();
-    studioRequest<{models: { name: string; usable: boolean; price?: { input: number; output: number } }[]}>('/api/studio/models', {signal: abort.signal, cache: 'no-store'}, false)
-      .then(({models}) => { if (!abort.signal.aborted) setPrices(Object.fromEntries(models.filter(m => m.usable && m.price).map(m => [m.name, m.price!]))); })
-      .catch(() => undefined);
-    return () => abort.abort();
-  }, []);
-
   const loadMessages = React.useCallback(async (sessionId: number) => {
     const rows = await chatApi.listMessages(sessionId);
     return rows.map((row) => ({
@@ -262,15 +255,15 @@ const Chat = () => {
   // pinned to the agent's latest immutable version, then clears the query.
   const agentParam = searchParams.get('agent');
   React.useEffect(() => {
-    if (!agentParam) return;
+    if (!agentParam || modelState !== 'ready' || !models.length || modelCatalog === undefined) return;
     let cancelled = false;
     agentsApi
       .getDetail(Number(agentParam))
       .then(async (agent) => {
         if (cancelled) return;
-        const fallback = defaultModel || models[0] || 'gpt-4o-mini';
+        const fallback = models.includes(defaultModel) ? defaultModel : models[0];
         const session = await chatApi.createSession({
-          model: agent.spec?.model || fallback,
+          model: agent.spec?.model && models.includes(agent.spec.model) ? agent.spec.model : fallback,
           agent_version_id: agent.latest.id,
         });
         if (cancelled) return;
@@ -289,7 +282,7 @@ const Chat = () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [agentParam]);
+  }, [agentParam, modelState, modelCatalog, models]);
 
   // Deep link from the workspace history: /chat?session=<id> opens it.
   const sessionParam = searchParams.get('session');
@@ -303,11 +296,11 @@ const Chat = () => {
   }, [sessionParam, sessions]);
 
   const createSession = React.useCallback(async (attachmentId?: number) => {
-    if (abortRef.current || creating.current || uploadingRef.current || !models.length) return false;
+    if (abortRef.current || creating.current || uploadingRef.current || !models.length || modelCatalog === undefined) return false;
     setSidebarOpen(false);
     creating.current = true;
     setCreatingSession(true);
-    const fallback = defaultModel || models[0];
+    const fallback = models.includes(defaultModel) ? defaultModel : models[0];
     try {
       const session = await chatApi.createSession({ model: fallback });
       await reloadSessions();
@@ -327,12 +320,12 @@ const Chat = () => {
       creating.current = false;
       setCreatingSession(false);
     }
-  }, [activeSession, defaultModel, models, reloadSessions, setSearchParams]);
+  }, [activeSession, defaultModel, models, reloadSessions, setSearchParams, modelCatalog]);
 
   const attachmentParam = Number(searchParams.get('attachment'));
   const openedAttachment = React.useRef(0);
   React.useEffect(() => {
-    if (!attachmentParam || openedAttachment.current === attachmentParam || !models.length ||
+    if (!attachmentParam || openedAttachment.current === attachmentParam || !models.length || modelCatalog === undefined ||
       !files.some((file) => file.id === attachmentParam)) return;
     openedAttachment.current = attachmentParam;
     void createSession(attachmentParam).then((created) => {
@@ -344,7 +337,7 @@ const Chat = () => {
         }, { replace: true });
       }
     });
-  }, [attachmentParam, files, models, createSession, setSearchParams]);
+  }, [attachmentParam, files, models, createSession, setSearchParams, modelCatalog]);
 
   const toggleFile = (id: number) => {
     setSelectedFileIds((current) =>
@@ -734,7 +727,7 @@ const Chat = () => {
   const filteredSessions = (searchText.trim() ? searchRows ?? [] : sessions)
     .filter(session => Boolean(session.archived) === archiveView && (!projectFilter || projectFilter === session.project))
     .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || b.updated_time - a.updated_time);
-  const activeModel = activeSession?.model || defaultModel || models[0] || '';
+  const activeModel = activeSession?.model || (models.includes(defaultModel) ? defaultModel : models[0]) || '';
   const price = prices[activeModel];
   const displayMessages = React.useMemo(() => messages.map(message => message.fileIds?.length ? {
     ...message, attachments: message.fileIds.map(id => {
@@ -746,7 +739,7 @@ const Chat = () => {
   const sidebar = (
     <>
       <div className='space-y-2 p-2.5'>
-        <Button className='w-full' disabled={!models.length || streaming || uploading || branching} onClick={() => { void createSession(); }}>
+        <Button className='w-full' disabled={!models.length || modelCatalog === undefined || streaming || uploading || branching} onClick={() => { void createSession(); }}>
           <MessageSquarePlus /> {t('chat.newChat')}
         </Button>
         <div className='relative'>
@@ -910,7 +903,7 @@ const Chat = () => {
           </p>}
           <ChatComposer
             busy={creatingSession || uploading}
-            disabled={!activeModel || !models.includes(activeModel) || quota <= 0 || branching || settingLibrary}
+            disabled={!activeModel || !models.includes(activeModel) || modelCatalog === undefined || quota <= 0 || branching || settingLibrary}
             value={input}
             onChange={setInput}
             onSend={send}

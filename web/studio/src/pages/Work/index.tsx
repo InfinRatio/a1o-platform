@@ -26,7 +26,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import ModelPicker from '@/components/ModelPicker';
+import ModelPicker, { filterModelIds, useModelCatalog } from '@/components/ModelPicker';
 import { Textarea } from '@/components/ui/textarea';
 import { agentsApi, type AgentView } from '@/pages/Agents/agentsApi';
 import { chatApi, type ChatFile } from '@/pages/Chat/chatApi';
@@ -52,14 +52,22 @@ const Work: React.FC = () => {
   const tokenBudgetValue = Number(tokenBudget || 0);
   const quotaBudgetValue = Math.round(Number(quotaBudget || 0) * getQuotaPerUnitRaw());
   const budgetsValid = Number.isSafeInteger(tokenBudgetValue) && tokenBudgetValue >= 0 && tokenBudgetValue <= 1_000_000_000 &&
-    Number.isSafeInteger(quotaBudgetValue) && quotaBudgetValue >= 0 && quotaBudgetValue <= 1_000_000_000_000;
+    Number.isFinite(Number(quotaBudget || 0)) && Number(quotaBudget || 0) >= 0 &&
+    Number.isSafeInteger(quotaBudgetValue) && quotaBudgetValue >= 0 && quotaBudgetValue <= 1_000_000_000_000 &&
+    (Number(quotaBudget || 0) === 0 || quotaBudgetValue > 0);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [referenceImage, setReferenceImage] = useState<ChatFile>();
   const [goal, setGoal] = useState('');
   const [model, setModel] = useState('');
-  const [models, setModels] = useState<string[]>([]);
+  const [rawModels, setModels] = useState<string[]>([]);
+  const { result: modelCatalog } = useModelCatalog();
+  const models = React.useMemo(() => filterModelIds(rawModels, modelCatalog, 'chat'), [rawModels, modelCatalog]);
+  React.useEffect(() => {
+    if (!createOpen || modelCatalog === undefined || models.length === 0) return;
+    setModel(current => models.includes(current) ? current : models[0] || '');
+  }, [createOpen, models, modelCatalog]);
   const [boundAgent, setBoundAgent] = useState<AgentView | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -123,13 +131,13 @@ const Work: React.FC = () => {
       .then((data) => {
         const list = data || [];
         setModels(list);
-        setModel((current) => current || list[0] || '');
+
       })
       .catch(() => setModelError(true));
   }, [createOpen]);
 
   const submit = async () => {
-    if (!goal.trim() || !model || submitting || uploading || !budgetsValid) return;
+    if (!goal.trim() || !models.includes(model) || modelCatalog === undefined || submitting || uploading || !budgetsValid) return;
     setSubmitting(true);
     try {
       const payload = {
@@ -257,7 +265,7 @@ const Work: React.FC = () => {
                 </div>
               </div>
               <DialogFooter>
-                <Button onClick={submit} disabled={!goal.trim() || !model || submitting || uploading || !budgetsValid}>
+                <Button onClick={submit} disabled={!goal.trim() || !models.includes(model) || modelCatalog === undefined || submitting || uploading || !budgetsValid}>
                   {t('work.submit')}
                 </Button>
               </DialogFooter>
