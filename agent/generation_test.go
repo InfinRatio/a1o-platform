@@ -46,6 +46,9 @@ func TestGenerationOverrides(t *testing.T) {
 	body, err = configureGeneration([]byte("{}"), native.Anthropic, "test", request)
 	require.NoError(t, err)
 	require.JSONEq(t, `{"thinking":{"type":"disabled"}}`, string(body))
+	body, err = configureGeneration([]byte(`{"messages":[{"tool_input":{"large":9007199254740993}}]}`), native.Anthropic, "test", request)
+	require.NoError(t, err)
+	require.Contains(t, string(body), "9007199254740993")
 }
 
 func TestChatAndWorkApplyAgentSamplingSettings(t *testing.T) {

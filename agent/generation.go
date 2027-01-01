@@ -25,22 +25,28 @@ func configureGeneration(body []byte, protocol native.Protocol, model string, re
 	if mode == "" && effort == "" {
 		return body, nil
 	}
-	var fields map[string]any
+	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(body, &fields); err != nil {
 		return nil, err
+	}
+	// Retain all other fields as raw JSON so arbitrary tool arguments,
+	// provider state and integers above float64's exact range survive.
+	set := func(target map[string]json.RawMessage, key string, value any) {
+		raw, _ := json.Marshal(value)
+		target[key] = raw
 	}
 	switch protocol {
 	case native.OpenAIResponses, native.OpenResponses:
 		// Norma does not force a Responses model to disable reasoning.
 		if effort != "" {
-			fields["reasoning"] = map[string]string{"effort": effort}
+			set(fields, "reasoning", map[string]string{"effort": effort})
 		}
 	case native.OpenAIChat:
 		if mode != "" {
-			fields["thinking"] = map[string]string{"type": mode}
+			set(fields, "thinking", map[string]string{"type": mode})
 		}
 		if effort != "" {
-			fields["reasoning_effort"] = effort
+			set(fields, "reasoning_effort", effort)
 		}
 	case native.Anthropic:
 		if mode != "" {
@@ -48,24 +54,27 @@ func configureGeneration(body []byte, protocol native.Protocol, model string, re
 			if mode == "enabled" && req.ThinkingBudget != nil {
 				limit := req.MaxOutputTokens
 				if limit <= 0 {
-					if n, ok := fields["max_tokens"].(float64); ok {
-						limit = int64(n)
-					}
+					_ = json.Unmarshal(fields["max_tokens"], &limit)
 				}
 				if *req.ThinkingBudget <= 0 || int64(*req.ThinkingBudget) >= limit {
 					return nil, errors.New("thinking budget must be positive and below max_tokens")
 				}
 				thinking["budget_tokens"] = *req.ThinkingBudget
 			}
-			fields["thinking"] = thinking
+			set(fields, "thinking", thinking)
 		}
 		if effort != "" {
-			fields["output_config"] = map[string]string{"effort": effort}
+			set(fields, "output_config", map[string]string{"effort": effort})
 		}
 	case native.Gemini:
-		config, _ := fields["generationConfig"].(map[string]any)
+		var config map[string]json.RawMessage
+		if raw := fields["generationConfig"]; len(raw) > 0 {
+			if err := json.Unmarshal(raw, &config); err != nil {
+				return nil, err
+			}
+		}
 		if config == nil {
-			config = map[string]any{}
+			config = map[string]json.RawMessage{}
 		}
 		thinking := map[string]any{"includeThoughts": mode == "enabled"}
 		if mode == "disabled" {
@@ -75,8 +84,8 @@ func configureGeneration(body []byte, protocol native.Protocol, model string, re
 		} else if effort != "" {
 			thinking["thinkingLevel"] = strings.ToUpper(effort)
 		}
-		config["thinkingConfig"] = thinking
-		fields["generationConfig"] = config
+		set(config, "thinkingConfig", thinking)
+		set(fields, "generationConfig", config)
 	default:
 		return nil, errors.New("thinking controls unsupported for upstream protocol")
 	}
