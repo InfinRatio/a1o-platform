@@ -3,7 +3,6 @@ package agent
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"strings"
 
 	"github.com/InfinRatio/a1o-platform/common/config"
@@ -14,26 +13,53 @@ import (
 // current worker's provider-facing view is compacted; future calls on this
 // worker reuse the summary. A resumed claim can reconstruct the view from
 // raw history even if a process crashes before publishing a compact event.
-type workContextProjection struct {
+type itemContextProjection struct {
+	label    string
 	through  int
 	summary  string
 	guidance []Item
 	failures int
 }
 
-func (p *workContextProjection) prefix(items []Item, pinned int) []Item {
+func (p *itemContextProjection) prefix(items []Item, pinned int) []Item {
 	out := append([]Item(nil), items[:pinned]...)
 	if p.summary != "" {
 		out = append(out, Item{Type: ItemMessage, Role: "user", Content: []ContentPart{
-			{Type: PartInputText, Text: "[此前工作摘要]\n" + p.summary},
+			{Type: PartInputText, Text: p.label + "\n" + p.summary},
 		}})
 		out = append(out, p.guidance...)
 	}
 	return out
 }
 
-func (p *workContextProjection) compact(ctx context.Context, e *Engine, req WorkTurnRequest, tools *toolSet, items []Item, pinned int) []Item {
-	if pinned <= 0 || pinned > len(items) || p.through > len(items) {
+func (p *itemContextProjection) compactWork(ctx context.Context, e *Engine, req WorkTurnRequest, tools *toolSet, items []Item, pinned int) []Item {
+	return p.project(ctx, items, pinned, config.ChatContextBudgetTokens, req.Run.Model, workInvokeInstructions(req, tools), tools,
+		func(ctx context.Context, requestItems []Item) (string, error) {
+			maxTokens := compactSummarizerTokens
+			var temperature, topP *float64
+			if req.AgentSpec != nil {
+				temperature, topP = req.AgentSpec.Temperature, req.AgentSpec.TopP
+				if req.AgentSpec.MaxTokens > 0 && int64(req.AgentSpec.MaxTokens) < maxTokens {
+					maxTokens = int64(req.AgentSpec.MaxTokens)
+				}
+			}
+			return summarizeItems(ctx, req.Executor, InvokeRequest{
+				RunID: req.Run.Id, Model: req.Run.Model, Instructions: workInvokeInstructions(req, tools),
+				Items: requestItems, Tools: tools.defs, MaxOutputTokens: maxTokens,
+				Temperature: temperature, TopP: topP, SkipContextAppend: true, FencingToken: req.Fencing,
+			})
+		}, func(summary string, through int) {
+			_ = e.emitEvent(req.Run, 0, model.RunEventContextCompacted,
+				map[string]any{"content": summary, "kind": "work", "through_items": through}, true, req.Emit)
+		})
+}
+
+// project retains raw Item order and writes only a transient SDK compaction
+// view. Both Chat and Work use it between model legs, preserving the
+// existing durable database history and allowing cache-aware summarizers.
+func (p *itemContextProjection) project(ctx context.Context, items []Item, pinned, budget int, modelName, instructions string,
+	tools *toolSet, summarize func(context.Context, []Item) (string, error), onCompact func(string, int)) []Item {
+	if pinned < 0 || pinned > len(items) || p.through > len(items) {
 		return items
 	}
 	if p.through == 0 {
@@ -42,53 +68,33 @@ func (p *workContextProjection) compact(ctx context.Context, e *Engine, req Work
 	prefix := p.prefix(items, pinned)
 	tail := items[p.through:]
 	working := append(append([]Item(nil), prefix...), tail...)
-	budget := config.ChatContextBudgetTokens
 	if budget <= 0 || p.failures >= 3 || len(tail) < 2 {
 		return working
 	}
 	raw, _ := json.Marshal(working)
 	schemas, _ := json.Marshal(tools.defs)
-	total := estimateText(string(raw), req.Run.Model) + estimateText(string(schemas), "") + estimateText(workInvokeInstructions(req, tools), "")
+	total := estimateText(string(raw), modelName) + estimateText(string(schemas), "") + estimateText(instructions, "")
 	if total <= budget {
 		return working
 	}
-	units := workUnits(tail, req.Run.Model)
+	units := workUnits(tail, modelName)
 	if len(units) < 2 {
 		return working
 	}
+	attempted := false
 	split, summary, ok := compactWithSDK(ctx, units, budget, func(ctx context.Context, split int) (string, error) {
+		attempted = true
 		requestItems := append(append([]Item(nil), prefix...), tail[:split]...)
 		requestItems = append(requestItems, Item{Type: ItemMessage, Role: "user", Content: []ContentPart{
 			{Type: PartInputText, Text: compactPrompt},
 		}})
-		maxTokens := compactSummarizerTokens
-		var temperature, topP *float64
-		if req.AgentSpec != nil {
-			temperature, topP = req.AgentSpec.Temperature, req.AgentSpec.TopP
-			if req.AgentSpec.MaxTokens > 0 && int64(req.AgentSpec.MaxTokens) < maxTokens {
-				maxTokens = int64(req.AgentSpec.MaxTokens)
-			}
-		}
-		result, err := req.Executor.Invoke(ctx, InvokeRequest{
-			RunID: req.Run.Id, Model: req.Run.Model, Instructions: workInvokeInstructions(req, tools),
-			Items: requestItems, Tools: tools.defs, MaxOutputTokens: maxTokens,
-			Temperature: temperature, TopP: topP, SkipContextAppend: true, FencingToken: req.Fencing,
-		})
-		if err != nil {
-			return "", err
-		}
-		// Never dispatch a tool or replace history with an incomplete digest.
-		if len(resultToolCalls(result.Items)) != 0 || result.Status == ItemStatusIncomplete {
-			return "", errors.New("摘要生成未完成")
-		}
-		summary := messageText(result.Items)
-		if strings.TrimSpace(summary) == "" {
-			return "", errors.New("摘要为空")
-		}
-		return summary, nil
+		return summarize(ctx, requestItems)
 	})
+
 	if !ok {
-		p.failures++
+		if attempted {
+			p.failures++
+		}
 		return working
 	}
 	p.failures = 0
@@ -121,8 +127,9 @@ func (p *workContextProjection) compact(ctx context.Context, e *Engine, req Work
 		}
 	}
 	p.summary, p.through = summary, p.through+split
-	_ = e.emitEvent(req.Run, 0, model.RunEventContextCompacted,
-		map[string]any{"content": summary, "kind": "work", "through_items": p.through}, true, req.Emit)
+	if onCompact != nil {
+		onCompact(summary, p.through)
+	}
 	return append(p.prefix(items, pinned), items[p.through:]...)
 }
 

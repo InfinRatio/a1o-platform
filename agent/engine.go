@@ -235,9 +235,38 @@ func (e *Engine) turnLoop(ctx context.Context, emit Emitter, turn ChatTurnReques
 	}()
 
 	totalPrompt, totalCompletion := int64(0), int64(0)
+	projection := itemContextProjection{label: "[此前对话摘要]"}
+	pinned := 0
+	if len(turn.ReferenceFiles) > 0 {
+		pinned++
+	}
+	if turn.Session.Summary != "" {
+		pinned++
+	}
+	budget := turn.ContextBudget
+	if budget <= 0 {
+		budget = config.ChatContextBudgetTokens
+	}
+	legs := 0
 	err = normaLoop(ctx, turn.Run, tools, maxIterations+1, func(ctx context.Context) (InvokeResult, []Item, error) {
 		tools.placeSkillGuidance(len(items))
-		result, pending, legErr := e.runLeg(ctx, emit, turn, items, tools, sources)
+		view := tools.withSkillGuidance(items)
+		// The initial leg already ran persistent Chat compaction. Subsequent
+		// tool rounds may grow far beyond that working-set budget; compact
+		// only the transient Item view and leave all message rows intact.
+		if legs > 0 {
+			view = projection.project(ctx, view, pinned, budget, turn.Session.Model, chatInstructions(turn, tools), tools,
+				func(ctx context.Context, requestItems []Item) (string, error) {
+					request := chatInvokeRequest(turn, tools, requestItems)
+					request.MaxOutputTokens, request.SkipContextAppend = compactSummarizerTokens, true
+					return summarizeItems(ctx, turn.Executor, request)
+				}, func(summary string, through int) {
+					_ = e.emitEvent(turn.Run, 0, model.RunEventContextCompacted,
+						map[string]any{"content": summary, "kind": "chat", "through_items": through}, true, emit)
+				})
+		}
+		legs++
+		result, pending, legErr := e.runLeg(ctx, emit, turn, view, tools, sources)
 		pendingCalls = append([]Item(nil), pending...)
 		// Replay the whole authoritative assistant leg (text, opaque reasoning
 		// and all function calls) before any outputs. Previously only the
@@ -351,7 +380,7 @@ func (e *Engine) runLeg(ctx context.Context, emit Emitter, turn ChatTurnRequest,
 		map[string]any{"message_id": row.Id}, true, emit)
 	// The callbacks append the row id so the client can anchor deltas; they
 	// run inside Invoke before the result is complete.
-	request := chatInvokeRequest(turn, tools, tools.withSkillGuidance(items))
+	request := chatInvokeRequest(turn, tools, items)
 	request.MaxOutputTokens = int64(maxTokens)
 	request.OnTextDelta = func(delta string) {
 		_ = e.emitEvent(turn.Run, 0, "response.output_text.delta",

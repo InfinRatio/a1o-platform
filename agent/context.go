@@ -356,6 +356,16 @@ func compactWithSDK(ctx context.Context, units []compactionUnit, budget int, sum
 		keep++
 		kept += units[i].tokens
 	}
+	// Do not pay for a digest of a tiny prefix just because the newest
+	// exchange is large and must be retained intact. It cannot materially
+	// reduce the working set, and is better compacted on the next leg.
+	headTokens := 0
+	for _, unit := range units[:len(units)-keep] {
+		headTokens += unit.tokens
+	}
+	if headTokens < min(64, max(1, budget/10)) {
+		return 0, "", false
+	}
 	projected := make([]llm.Message, 0, len(units))
 	for _, unit := range units {
 		// This is an estimate/view for the SDK only, never a provider
@@ -420,11 +430,15 @@ func (e *Engine) summarize(ctx context.Context, turn ChatTurnRequest, older []hi
 	request.SkipContextAppend = true
 	// Keep the same tool configuration for prefix caching. This direct call
 	// never enters the tool loop, and tool requests cannot become a summary.
-	result, err := turn.Executor.Invoke(ctx, request)
+	return summarizeItems(ctx, turn.Executor, request)
+}
+
+func summarizeItems(ctx context.Context, executor ModelInvoker, request InvokeRequest) (string, error) {
+	result, err := executor.Invoke(ctx, request)
 	if err != nil {
 		return "", err
 	}
-	if len(resultToolCalls(result.Items)) > 0 || result.Status == "incomplete" {
+	if len(resultToolCalls(result.Items)) > 0 || result.Status == ItemStatusIncomplete || result.Status == ItemStatusFailed {
 		return "", fmt.Errorf("摘要生成未完成")
 	}
 	summary := messageText(result.Items)

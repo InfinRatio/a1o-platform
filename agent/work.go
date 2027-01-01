@@ -101,7 +101,7 @@ func (e *Engine) RunWork(ctx context.Context, req WorkTurnRequest) error {
 	if err != nil {
 		return e.workFail(req, err)
 	}
-	projection := workContextProjection{}
+	projection := itemContextProjection{label: "[此前工作摘要]"}
 	limit := config.WorkMaxToolIterations
 	remaining := limit + 1
 	// Norma drives each stretch of work until a model turn has no tools.
@@ -131,7 +131,7 @@ func (e *Engine) RunWork(ctx context.Context, req WorkTurnRequest) error {
 			}
 			items = append(items, inputs...)
 			contextItems := append(append([]Item(nil), preamble...), items...)
-			contextItems = projection.compact(ctx, e, req, tools, tools.withSkillGuidance(contextItems), len(preamble)+1)
+			contextItems = projection.compactWork(ctx, e, req, tools, tools.withSkillGuidance(contextItems), len(preamble)+1)
 			remaining--
 			lastLeg, err = e.workLeg(ctx, req, contextItems, tools)
 			return lastLeg, resultToolCalls(lastLeg.Items), err

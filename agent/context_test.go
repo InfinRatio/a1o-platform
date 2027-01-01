@@ -410,3 +410,37 @@ func TestLegacyCompactionKeepsUnpairedToolResultsAsContext(t *testing.T) {
 	require.Contains(t, items[0].items[0].Content[0].Text, "persisted result")
 	require.Equal(t, history[2], retained[1])
 }
+
+func TestChatCompactsGrowingToolRoundsWithoutDroppingStoredMessages(t *testing.T) {
+	setupChatDB(t)
+	session, run, history := newTurnFixture(t, "")
+	tools := newToolSet()
+	tools.add(Tool{Name: "echo"}, func(context.Context, toolRequest) toolResult {
+		return toolResult{Content: "ok"}
+	})
+	long := strings.Repeat("old-marker prior analysis ", 600)
+	executor := &fakeExecutor{responses: []InvokeResult{
+		{Items: []Item{{Type: ItemMessage, Role: "assistant", Content: []ContentPart{{Type: PartOutputText, Text: long}}},
+			{Type: ItemFunctionCall, Name: "echo", CallID: "one", Arguments: "{}"}}},
+		{Items: []Item{{Type: ItemMessage, Role: "assistant", Content: []ContentPart{{Type: PartOutputText, Text: "small"}}},
+			{Type: ItemFunctionCall, Name: "echo", CallID: "two", Arguments: "{}"}}},
+		assistantLeg("Prior analysis digest."),
+		assistantLeg("done"),
+	}}
+	engine := &Engine{extraTools: tools}
+	require.NoError(t, engine.RunChat(t.Context(), func(EventEnvelope) error { return nil }, ChatTurnRequest{
+		Run: run, Session: session, History: history, Executor: executor, ContextBudget: 900,
+	}))
+	require.Len(t, executor.requests, 4)
+	require.True(t, executor.requests[2].SkipContextAppend)
+	view, err := json.Marshal(executor.requests[3].Items)
+	require.NoError(t, err)
+	require.Contains(t, string(view), "Prior analysis digest.")
+	require.NotContains(t, string(view), "old-marker")
+	// The transient compaction of tool rounds leaves durable Chat rows and
+	// the cross-turn summary boundary untouched.
+	messages, err := model.GetSessionMessages(session.Id)
+	require.NoError(t, err)
+	require.Contains(t, messages[1].Content, "old-marker")
+	require.Zero(t, session.CompactedThrough)
+}
