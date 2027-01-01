@@ -43,6 +43,10 @@ func (g *guardedWebFetch) Call(ctx context.Context, input json.RawMessage, tc *n
 // validatePublicURL rejects anything that is not a plain http(s) URL whose
 // host resolves only to public unicast addresses.
 func validatePublicURL(ctx context.Context, raw string) error {
+	return validatePublicURLWithResolver(ctx, raw, net.DefaultResolver.LookupIPAddr)
+}
+
+func validatePublicURLWithResolver(ctx context.Context, raw string, lookup func(context.Context, string) ([]net.IPAddr, error)) error {
 	parsed, err := url.Parse(raw)
 	if err != nil {
 		return fmt.Errorf("无效的 URL: %v", err)
@@ -63,7 +67,7 @@ func validatePublicURL(ctx context.Context, raw string) error {
 		}
 		return nil
 	}
-	ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+	ips, err := lookup(ctx, host)
 	if err != nil {
 		return fmt.Errorf("域名解析失败: %v", err)
 	}
@@ -87,7 +91,7 @@ func forbiddenIP(ip net.IP) bool {
 	}
 	if v4 := ip.To4(); v4 != nil {
 		// Shared address space (RFC 6598, 100.64/10) and the reserved 0/8.
-		if v4[0] == 100 && v4[1] == 64 {
+		if v4[0] == 100 && v4[1] >= 64 && v4[1] <= 127 {
 			return true
 		}
 		if v4[0] == 0 {

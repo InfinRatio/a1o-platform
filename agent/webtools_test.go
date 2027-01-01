@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -164,6 +165,20 @@ func TestGenerateImageArgValidation(t *testing.T) {
 
 func TestValidatePublicURL(t *testing.T) {
 	ctx := context.Background()
+	lookup := func(_ context.Context, host string) ([]net.IPAddr, error) {
+		switch host {
+		case "example.com":
+			return []net.IPAddr{{IP: net.ParseIP("8.8.8.8")}}, nil
+		case "localhost":
+			return []net.IPAddr{{IP: net.ParseIP("127.0.0.1")}}, nil
+		case "mixed.example":
+			return []net.IPAddr{{IP: net.ParseIP("8.8.8.8")}, {IP: net.ParseIP("10.0.0.2")}}, nil
+		case "empty.example":
+			return nil, nil
+		default:
+			return nil, errors.New("DNS unavailable")
+		}
+	}
 	for _, raw := range []string{
 		"http://127.0.0.1/x",
 		"http://[::1]/x",
@@ -172,14 +187,18 @@ func TestValidatePublicURL(t *testing.T) {
 		"http://192.168.1.1/x",
 		"http://169.254.169.254/latest/meta-data/",
 		"http://100.64.0.1/x",
+		"http://100.127.0.1/x",
 		"http://0.0.0.0/x",
 		"http://fd00::1/x",
 		"http://fc00::1/x",
 		"http://user:pass@example.com/x",
 		"file:///etc/passwd",
 		"http://localhost/x",
+		"https://mixed.example/x",
+		"https://empty.example/x",
+		"https://missing.example/x",
 	} {
-		if err := validatePublicURL(ctx, raw); err == nil {
+		if err := validatePublicURLWithResolver(ctx, raw, lookup); err == nil {
 			t.Fatalf("expected rejection for %s", raw)
 		}
 	}
@@ -187,7 +206,7 @@ func TestValidatePublicURL(t *testing.T) {
 		"https://8.8.8.8/x",
 		"https://example.com/x",
 	} {
-		if err := validatePublicURL(ctx, raw); err != nil {
+		if err := validatePublicURLWithResolver(ctx, raw, lookup); err != nil {
 			t.Fatalf("expected acceptance for %s: %v", raw, err)
 		}
 	}

@@ -45,7 +45,7 @@ func setupExecutorDB(t *testing.T) *gorm.DB {
 		&model.UpstreamAccount{}, &model.UpstreamAccountCooldown{}, &model.Log{},
 		&model.ChatSession{}, &model.ChatMessage{}, &model.ChatFile{},
 		&model.ChatSkill{}, &model.ChatMCPServer{},
-		&model.AgentRun{}, &model.ModelInvocation{}, &model.RunEvent{}); err != nil {
+		&model.AgentRun{}, &model.ModelInvocation{}, &model.RunEvent{}, &model.ToolExecution{}); err != nil {
 		t.Fatal(err)
 	}
 	previousDB, previousLogDB := model.DB, model.LOG_DB

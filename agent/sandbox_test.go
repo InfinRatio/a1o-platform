@@ -59,8 +59,8 @@ func TestSandboxAppliesProcessLimitWhenIsolated(t *testing.T) {
 }
 
 func TestSandboxNodeHeapCap(t *testing.T) {
-	if _, err := exec.LookPath("node"); err != nil {
-		t.Skip("本机没有 node，跳过")
+	if _, err := exec.LookPath("/usr/bin/node"); err != nil {
+		t.Skip("沙箱只允许 /usr/bin/node；本机没有该运行时，跳过")
 	}
 	if !isolationReady(true) {
 		t.Skip("bubblewrap namespaces unavailable")
