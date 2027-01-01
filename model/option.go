@@ -31,6 +31,7 @@ func InitOptionMap() {
 	config.OptionMap = make(map[string]string)
 	config.OptionMap[studioDisabledLanguagesOption] = ""
 	config.OptionMap[knowledgeLimitsOption] = defaultKnowledgeOptions()
+	config.OptionMap[ModelMetadataOption] = "{}"
 	config.OptionMap["PasswordLoginEnabled"] = strconv.FormatBool(config.PasswordLoginEnabled)
 	config.OptionMap["PasswordRegisterEnabled"] = strconv.FormatBool(config.PasswordRegisterEnabled)
 	config.OptionMap["EmailVerificationEnabled"] = strconv.FormatBool(config.EmailVerificationEnabled)
@@ -122,8 +123,12 @@ func UpdateOption(key string, value string) error {
 	if key == studioDisabledLanguagesOption {
 		return updateStudioDisabledLanguages(value)
 	}
-	if key == knowledgeLimitsOption {
-		if _, err := parseKnowledgeLimits(value); err != nil {
+	if key == knowledgeLimitsOption || key == ModelMetadataOption {
+		if key == ModelMetadataOption {
+			if _, err := ParseModelMetadata(value); err != nil {
+				return err
+			}
+		} else if _, err := parseKnowledgeLimits(value); err != nil {
 			return err
 		}
 		optionReloadMu.Lock()
@@ -257,6 +262,11 @@ var customOptionSetters = map[string]func(value string) error{
 // untouched, so bad input can neither silently zero a setting nor linger in
 // the display state for the next sync to trip over.
 func updateOptionMap(key string, value string) (err error) {
+	if key == ModelMetadataOption {
+		if _, err := ParseModelMetadata(value); err != nil {
+			return err
+		}
+	}
 	if key == knowledgeLimitsOption {
 		if _, err := parseKnowledgeLimits(value); err != nil {
 			return err

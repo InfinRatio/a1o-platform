@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { Film, ImageIcon, Loader2, RefreshCcw, X } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
+import ModelPicker from '@/components/ModelPicker';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -365,16 +366,11 @@ const Images: React.FC = () => {
               <div className='grid gap-4 sm:grid-cols-3'>
                 <div className='grid gap-2'>
                   <Label htmlFor='video-model'>{t('images.modelLabel')}</Label>
-                  <Select value={activeVideoModel} onValueChange={(next) => {
+                  <ModelPicker id='video-model' value={activeVideoModel} models={meta.video_models || []} purpose='video' className='w-full' onValueChange={(next) => {
                     setVideoModel(next);
                     setReference(undefined);
                     setReferenceError('');
-                  }}>
-                    <SelectTrigger id='video-model'><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      {meta.video_models?.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
+                  }} />
                 </div>
                 {!usesReferenceRatio && <div className='grid gap-2'>
                   <Label htmlFor='video-ratio'>{t('images.aspectRatio')}</Label>
@@ -414,39 +410,13 @@ const Images: React.FC = () => {
             <div className='grid gap-4 sm:grid-cols-3'>
               <div className='grid gap-2'>
                 <Label>{t('images.modelLabel')}</Label>
-                <Select value={model} onValueChange={(next) => {
+                <ModelPicker value={imageModel} models={modelOptions} purpose='image' className='w-full' placeholder={t('images.modelPlaceholder')} onValueChange={(next) => {
                   setModel(next);
                   setQuality('');
                   setN(1);
                   const allowed = meta.known_sizes[next]?.length ? meta.known_sizes[next] : DEFAULT_SIZES;
                   setSize((current) => allowed.includes(current) ? current : allowed[0]);
-                }}>
-                  <SelectTrigger className='w-full'>
-                    <SelectValue placeholder={t('images.modelPlaceholder')} />
-                  </SelectTrigger>
-                  <SelectContent className='max-h-72'>
-                    {meta.known_models.length > 0 && (
-                      <div className='text-muted-foreground px-2 py-1 text-xs'>
-                        {t('images.knownModels')}
-                      </div>
-                    )}
-                    {meta.known_models.map((name) => (
-                      <SelectItem key={name} value={name}>
-                        {name}
-                      </SelectItem>
-                    ))}
-                    {meta.other_models.length > 0 && (
-                      <div className='text-muted-foreground px-2 pt-2 pb-1 text-xs'>
-                        {t('images.otherModels')}
-                      </div>
-                    )}
-                    {meta.other_models.map((name) => (
-                      <SelectItem key={name} value={name}>
-                        {name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                }} />
               </div>
               <div className='grid gap-2'>
                 <Label>{t(supportsReference && !arkImage ? 'images.aspectRatio' : 'images.sizeLabel')}</Label>

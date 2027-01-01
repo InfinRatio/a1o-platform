@@ -9,6 +9,7 @@ import PersonalSetting from '../../components/PersonalSetting';
 import OperationSetting from '../../components/OperationSetting';
 import ChatAdminSetting from '../../components/ChatAdminSetting';
 import StudioLanguageSetting from '../../components/StudioLanguageSetting';
+import ModelMetadataSetting from '../../components/ModelMetadataSetting';
 
 const Setting = () => {
   const { t } = useTranslation();
@@ -24,6 +25,7 @@ const Setting = () => {
   if (isRoot()) {
     items.push(
       { key: 'diagnostics', label: t('release.diagnostics'), children: <Diagnostics /> },
+      { key: 'model_metadata', label: t('modelMetadata.title'), children: <ModelMetadataSetting /> },
       {
         key: 'operation',
         label: t('setting.tabs.operation'),

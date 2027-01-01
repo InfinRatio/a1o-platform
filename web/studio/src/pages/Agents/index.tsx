@@ -37,13 +37,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+import ModelPicker from '@/components/ModelPicker';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import {
@@ -436,18 +430,7 @@ const Agents: React.FC = () => {
             </div>
             <div className='grid gap-2'>
               <Label>{t('agents.modelLabel')}</Label>
-              <Select value={form.model} onValueChange={(model) => setForm({ ...form, model })}>
-                <SelectTrigger className='w-full'>
-                  <SelectValue placeholder={t('agents.modelPlaceholder')} />
-                </SelectTrigger>
-                <SelectContent className='max-h-72'>
-                  {models.map((model) => (
-                    <SelectItem key={model} value={model}>
-                      {model}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <ModelPicker value={form.model} onValueChange={(model) => setForm({ ...form, model })} models={models} purpose='chat' className='w-full' placeholder={t('agents.modelPlaceholder')} />
             </div>
             <div className='grid gap-2'>
               <Label htmlFor='agent-opening'>{t('agents.openingLabel')}</Label>
@@ -559,18 +542,7 @@ const Agents: React.FC = () => {
             </div>
             <div className='grid gap-2'>
               <Label>{t('agents.draftModelLabel')}</Label>
-              <Select value={draftModel} onValueChange={setDraftModel}>
-                <SelectTrigger className='w-full'>
-                  <SelectValue placeholder={t('agents.modelPlaceholder')} />
-                </SelectTrigger>
-                <SelectContent className='max-h-72'>
-                  {models.map((model) => (
-                    <SelectItem key={model} value={model}>
-                      {model}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <ModelPicker value={draftModel} onValueChange={setDraftModel} models={models} purpose='chat' className='w-full' placeholder={t('agents.modelPlaceholder')} />
             </div>
           </div>
           <DialogFooter>

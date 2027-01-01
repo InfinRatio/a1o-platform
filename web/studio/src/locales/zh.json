@@ -20,14 +20,46 @@
       "video": "视频",
       "audio": "音频",
       "retrieval": "嵌入与排序",
-      "other": "其他"
+      "other": "其他",
+      "unknown": "未知"
     },
     "matchCount": "找到 {{total}} 个模型 · 你的分组：{{group}}",
     "empty": "没有符合条件的模型。",
     "available": "可用",
     "restricted": "当前分组不可用",
     "groups": "开放分组：{{groups}}",
-    "tokenPrice": "每百万 Token：输入 {{input}} · 输出 {{output}}"
+    "tokenPrice": "每百万 Token：输入 {{input}} · 输出 {{output}}",
+    "recommended": "推荐",
+    "maxOutput": "输出上限：{{tokens}}",
+    "operationPrice": "按操作计费，请查看对应生成工具",
+    "priceUnknown": "Token 价格未确认",
+    "cacheRead": "每百万缓存读取 Token：{{value}}",
+    "cacheWrite": "每百万缓存写入 Token：{{value}}",
+    "cacheWrite1h": "每百万一小时缓存写入 Token：{{value}}",
+    "capUnknown": "能力未声明",
+    "pick": "选择模型",
+    "pickHint": "比较可用模型；能力信息由管理员声明。",
+    "metadataUnavailable": "无法加载模型详情，仍显示旧版可用模型。",
+    "capability": "模型能力",
+    "allCapabilities": "全部能力",
+    "aliases": "别名：{{aliases}}",
+    "capabilities": {
+      "vision": "图像输入",
+      "documents": "文档输入",
+      "tools": "工具调用",
+      "streaming": "流式响应",
+      "reasoning": "推理",
+      "structured_output": "结构化输出",
+      "audio_input": "音频输入",
+      "video_input": "视频输入",
+      "chat": "聊天生成",
+      "image_generation": "图像生成",
+      "video_generation": "视频生成",
+      "speech": "语音合成",
+      "transcription": "语音转录",
+      "translation": "音频翻译"
+    },
+    "variablePrice": "各渠道价格不同，无法给出统一 Token 价格"
   },
   "common": {
     "quota": {

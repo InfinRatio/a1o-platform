@@ -211,12 +211,25 @@ func GetGroupModels(ctx context.Context, group string) ([]string, error) {
 	return models, err
 }
 
-// ListEnabledModelGroups returns one row per model and group, regardless of
-// how many enabled channels offer the same model.
-func ListEnabledModelGroups(ctx context.Context) ([]Ability, error) {
-	var rows []Ability
-	err := DB.WithContext(ctx).Where(&Ability{Enabled: true}).Distinct("model", "group").
-		Order("model").Order(clause.OrderByColumn{Column: clause.Column{Name: "group"}}).Find(&rows).Error
+// CatalogModelRoute is the non-secret portion of a live channel needed to
+// reveal actual, possibly differing, operator token rates after model mapping.
+type CatalogModelRoute struct {
+	Model        string
+	Group        string
+	ModelMapping *string
+}
+
+// ListEnabledModelGroups returns distinct model/group/mapping combinations
+// from enabled channels. Stale ability rows cannot advertise access.
+func ListEnabledModelGroups(ctx context.Context) ([]CatalogModelRoute, error) {
+	var rows []CatalogModelRoute
+	err := DB.WithContext(ctx).Model(&Ability{}).
+		Joins("JOIN channels ON channels.id = abilities.channel_id AND channels.status = ?", ChannelStatusEnabled).
+		Joins("LEFT JOIN upstream_accounts ON upstream_accounts.id = channels.upstream_account_id").
+		Where("abilities.enabled = ? AND (channels.upstream_account_id IS NULL OR upstream_accounts.status = ?)", true, UpstreamAccountStatusEnabled).
+		Clauses(clause.Select{Distinct: true, Columns: []clause.Column{{Table: "abilities", Name: "model"}, {Table: "abilities", Name: "group"}, {Table: "channels", Name: "model_mapping"}}}).
+		Order(clause.OrderByColumn{Column: clause.Column{Table: "abilities", Name: "model"}}).
+		Order(clause.OrderByColumn{Column: clause.Column{Table: "abilities", Name: "group"}}).Find(&rows).Error
 	return rows, err
 }
 

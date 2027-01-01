@@ -20,14 +20,46 @@
       "video": "Video",
       "audio": "Audio",
       "retrieval": "Embeddings and reranking",
-      "other": "Other"
+      "other": "Other",
+      "unknown": "Unknown"
     },
     "matchCount": "{{total}} found · Your group: {{group}}",
     "empty": "No models match these filters.",
     "available": "Available",
     "restricted": "Unavailable to your group",
     "groups": "Groups: {{groups}}",
-    "tokenPrice": "Per million tokens: {{input}} input · {{output}} output"
+    "tokenPrice": "Per million tokens: {{input}} input · {{output}} output",
+    "recommended": "Recommended",
+    "maxOutput": "Output limit: {{tokens}}",
+    "operationPrice": "Operation-specific price; check the generation tool",
+    "priceUnknown": "Token price not confirmed",
+    "cacheRead": "Cache read / M tokens: {{value}}",
+    "cacheWrite": "Cache write / M tokens: {{value}}",
+    "cacheWrite1h": "One-hour cache write / M tokens: {{value}}",
+    "capUnknown": "Capabilities not declared",
+    "pick": "Choose a model",
+    "pickHint": "Compare available models; capability metadata is provided by the administrator.",
+    "metadataUnavailable": "Model details could not load; legacy selections are still shown.",
+    "capability": "Capability",
+    "allCapabilities": "All capabilities",
+    "aliases": "Also called: {{aliases}}",
+    "capabilities": {
+      "vision": "Image input",
+      "documents": "Document input",
+      "tools": "Tool calling",
+      "streaming": "Streaming",
+      "reasoning": "Reasoning",
+      "structured_output": "Structured output",
+      "audio_input": "Audio input",
+      "video_input": "Video input",
+      "chat": "Chat generation",
+      "image_generation": "Image generation",
+      "video_generation": "Video generation",
+      "speech": "Speech synthesis",
+      "transcription": "Transcription",
+      "translation": "Audio translation"
+    },
+    "variablePrice": "Prices vary by channel; a single token rate cannot be quoted"
   },
   "common": {
     "quota": {

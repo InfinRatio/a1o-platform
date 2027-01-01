@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
+import ModelPicker from '@/components/ModelPicker';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -31,8 +32,8 @@ export default function AudioStudio() {
   const [running, setRunning] = useState(false);
   const abort = useRef<AbortController | null>(null);
   const speech = mode === 'speech';
-  const suggested = models.filter((name) => speech ? /tts|speech|eleven_v/i.test(name) : /transcrib|whisper|asr|scribe/i.test(name));
-  const model = selectedModels[mode] ?? suggested[0] ?? '';
+  const model = selectedModels[mode] ?? '';
+  const capability = speech ? 'speech' : mode === 'translations' ? 'translation' : 'transcription';
 
   useEffect(() => {
     let mounted = true;
@@ -128,12 +129,7 @@ export default function AudioStudio() {
               </div>
               <div className='grid gap-2'>
                 <Label htmlFor='audio-model'>{t('images.modelLabel')}</Label>
-                <Input id='audio-model' list='audio-models' value={model} disabled={running}
-                  placeholder={t('audio.modelPlaceholder')}
-                  onChange={(event) => setSelectedModels((previous) => ({ ...previous, [mode]: event.target.value }))} />
-                <datalist id='audio-models'>
-                  {[...new Set([...suggested, ...models])].map((name) => <option key={name} value={name} />)}
-                </datalist>
+                <ModelPicker id='audio-model' className='w-full' value={model} models={models} purpose='audio' requiredCapability={capability} disabled={running} placeholder={t('audio.modelPlaceholder')} onValueChange={(value) => setSelectedModels((previous) => ({ ...previous, [mode]: value }))} />
               </div>
             </div>
             {speech ? (

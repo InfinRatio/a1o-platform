@@ -13,13 +13,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+import ModelPicker from '@/components/ModelPicker';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import type { ChatBootstrap, ChatSession, ChatSkill } from './chatApi';
@@ -93,18 +87,7 @@ const ChatSettingsModal: React.FC<{
           <div className='grid gap-4'>
             <div className='grid gap-2'>
               <Label>{t('chat.model')}</Label>
-              <Select value={value.model} onValueChange={(model) => update({ model })}>
-                <SelectTrigger className='w-full'>
-                  <SelectValue placeholder={t('chat.model')} />
-                </SelectTrigger>
-                <SelectContent className='max-h-72'>
-                  {models.map((model) => (
-                    <SelectItem key={model} value={model}>
-                      {model}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <ModelPicker value={value.model} onValueChange={(model) => update({ model })} models={models} purpose='chat' className='w-full' placeholder={t('chat.model')} />
             </div>
             <div className='grid gap-2'>
               <Label>{t('chat.systemPrompt')}</Label>
