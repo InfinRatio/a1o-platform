@@ -54,6 +54,9 @@ interface AgentFormState {
   description: string;
   instructions: string;
   model: string;
+  temperature: number | null;
+  top_p: number | null;
+  max_tokens: number;
   opening_hint: string;
   skill_ids: number[];
   file_ids: number[];
@@ -66,6 +69,9 @@ const emptyForm: AgentFormState = {
   description: '',
   instructions: '',
   model: '',
+  temperature: null,
+  top_p: null,
+  max_tokens: 0,
   opening_hint: '',
   skill_ids: [],
   file_ids: [],
@@ -79,6 +85,9 @@ function formFromAgent(agent: AgentView): AgentFormState {
     description: agent.description,
     instructions: agent.spec?.instructions || '',
     model: agent.spec?.model || '',
+    temperature: agent.spec?.temperature ?? null,
+    top_p: agent.spec?.top_p ?? null,
+    max_tokens: agent.spec?.max_tokens ?? 0,
     opening_hint: agent.spec?.opening_hint || '',
     skill_ids: agent.spec?.skill_ids || [],
     file_ids: agent.spec?.file_ids || [],
@@ -154,11 +163,14 @@ const Agents: React.FC = () => {
   const submit = async () => {
     if (!form.name.trim() || form.modes.length === 0 || submitting) return;
     setSubmitting(true);
-    const payload: AgentPayload = {
+    const payload: AgentPayload & Pick<AgentFormState, 'temperature' | 'top_p' | 'max_tokens'> = {
       name: form.name.trim(),
       description: form.description.trim(),
       instructions: form.instructions,
       model: form.model,
+      temperature: form.temperature,
+      top_p: form.top_p,
+      max_tokens: form.max_tokens,
       opening_hint: form.opening_hint,
       skill_ids: form.skill_ids,
       file_ids: form.file_ids,
@@ -431,6 +443,14 @@ const Agents: React.FC = () => {
             <div className='grid gap-2'>
               <Label>{t('agents.modelLabel')}</Label>
               <ModelPicker value={form.model} onValueChange={(model) => setForm({ ...form, model })} models={models} purpose='chat' className='w-full' placeholder={t('agents.modelPlaceholder')} />
+            </div>
+            <div className='grid grid-cols-1 gap-2 sm:grid-cols-3'>
+              <div className='grid gap-1'><Label htmlFor='agent-temperature'>temperature</Label>
+                <Input id='agent-temperature' type='number' min='0' max='2' step='0.1' value={form.temperature ?? ''} onChange={(event) => setForm((current) => ({ ...current, temperature: event.target.value === '' ? null : Number(event.target.value) }))} /></div>
+              <div className='grid gap-1'><Label htmlFor='agent-top-p'>top_p</Label>
+                <Input id='agent-top-p' type='number' min='0' max='1' step='0.1' value={form.top_p ?? ''} onChange={(event) => setForm((current) => ({ ...current, top_p: event.target.value === '' ? null : Number(event.target.value) }))} /></div>
+              <div className='grid gap-1'><Label htmlFor='agent-max-tokens'>max_tokens</Label>
+                <Input id='agent-max-tokens' type='number' min='0' max='16384' step='1' value={form.max_tokens || ''} onChange={(event) => setForm((current) => ({ ...current, max_tokens: Math.round(Number(event.target.value) || 0) }))} /></div>
             </div>
             <div className='grid gap-2'>
               <Label htmlFor='agent-opening'>{t('agents.openingLabel')}</Label>
