@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"sync"
 
 	"github.com/pkoukk/tiktoken-go"
+	tiktoken_loader "github.com/pkoukk/tiktoken-go-loader"
 
 	"github.com/InfinRatio/a1o-platform/common/config"
 	"github.com/InfinRatio/a1o-platform/common/image"
@@ -15,16 +17,21 @@ import (
 	"github.com/InfinRatio/a1o-platform/relay/model"
 )
 
-// tokenEncoderMap won't grow after initialization
+// Tokenizer initialization and lazily resolved models are shared across requests.
+var tokenEncoderMu sync.RWMutex
 var tokenEncoderMap = map[string]*tiktoken.Tiktoken{}
 var defaultTokenEncoder *tiktoken.Tiktoken
 
 func InitTokenEncoders() {
+	tokenEncoderMu.Lock()
+	defer tokenEncoderMu.Unlock()
+	// Embedded, version-pinned BPE tables keep first boot network-independent
+	// without silently falling back to approximate billing.
+	tiktoken.SetBpeLoader(tiktoken_loader.NewOfflineLoader())
 	logger.SysLog("initializing token encoders")
 	gpt35TokenEncoder, err := tiktoken.EncodingForModel("gpt-3.5-turbo")
 	if err != nil {
-		logger.FatalLog(fmt.Sprintf("failed to get gpt-3.5-turbo token encoder: %s, "+
-			"if you are using in offline environment, please set TIKTOKEN_CACHE_DIR to use exsited files, check this link for more information: https://stackoverflow.com/questions/76106366/how-to-use-tiktoken-in-offline-mode-computer ", err.Error()))
+		logger.FatalLog(fmt.Sprintf("failed to get embedded gpt-3.5-turbo token encoder: %s", err.Error()))
 	}
 	defaultTokenEncoder = gpt35TokenEncoder
 	gpt4oTokenEncoder, err := tiktoken.EncodingForModel("gpt-4o")
@@ -50,20 +57,28 @@ func InitTokenEncoders() {
 }
 
 func getTokenEncoder(model string) *tiktoken.Tiktoken {
-	tokenEncoder, ok := tokenEncoderMap[model]
-	if ok && tokenEncoder != nil {
-		return tokenEncoder
+	tokenEncoderMu.RLock()
+	encoder, known := tokenEncoderMap[model]
+	fallback := defaultTokenEncoder
+	tokenEncoderMu.RUnlock()
+	if !known {
+		return fallback
 	}
-	if ok {
-		tokenEncoder, err := tiktoken.EncodingForModel(model)
-		if err != nil {
-			logger.SysError(fmt.Sprintf("failed to get token encoder for model %s: %s, using encoder for gpt-3.5-turbo", model, err.Error()))
-			tokenEncoder = defaultTokenEncoder
-		}
-		tokenEncoderMap[model] = tokenEncoder
-		return tokenEncoder
+	if encoder != nil {
+		return encoder
 	}
-	return defaultTokenEncoder
+	tokenEncoderMu.Lock()
+	defer tokenEncoderMu.Unlock()
+	if encoder := tokenEncoderMap[model]; encoder != nil {
+		return encoder
+	}
+	encoder, err := tiktoken.EncodingForModel(model)
+	if err != nil {
+		logger.SysError(fmt.Sprintf("failed to get token encoder for model %s: %s, using encoder for gpt-3.5-turbo", model, err.Error()))
+		encoder = defaultTokenEncoder
+	}
+	tokenEncoderMap[model] = encoder
+	return encoder
 }
 
 func getTokenNum(tokenEncoder *tiktoken.Tiktoken, text string) int {
