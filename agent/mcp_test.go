@@ -164,5 +164,5 @@ func TestMCPRedirectNeverForwardsCredentialToAnotherOrigin(t *testing.T) {
 	_, err := NewMCPManager().ensure(context.Background(), row)
 	require.Error(t, err)
 	require.True(t, authenticated.Load(), "configured origin did not receive its credential")
-	require.Zero(t, atomic.LoadInt32(hits), "cross-origin redirect followed")
+	require.Zero(t, atomic.LoadInt32(&hits), "cross-origin redirect followed")
 }
